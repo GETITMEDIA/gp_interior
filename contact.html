@@ -265,11 +265,29 @@
 }
 </style>
 
+<style>.gp-preloader{position:fixed;inset:0;z-index:999999;background:#0e0e0d;}html.gp-skip-preloader .gp-preloader{display:none!important;}</style>
+<script>(function(){try{var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];var r=n?n.type==='reload':(window.performance&&window.performance.navigation&&window.performance.navigation.type===1);var s=document.referrer&&document.referrer.indexOf(location.host)!==-1;if(!r&&s&&sessionStorage.getItem('gp_preloader_seen')==='1'){document.documentElement.classList.add('gp-skip-preloader');}}catch(e){}})();</script>
 </head>
 
 
 
 <body>
+<!-- Architectural Sliding Curtain Preloader -->
+<div id="gp-preloader" class="gp-preloader" aria-hidden="true">
+	<div class="gp-preloader-panel gp-preloader-left"></div>
+	<div class="gp-preloader-panel gp-preloader-right"></div>
+	<div class="gp-preloader-seam"></div>
+	<div class="gp-preloader-center">
+		<div class="gp-preloader-logo-wrap">
+			<img src="images/GP LOGO update.png" alt="GP Interior" class="gp-preloader-logo" />
+		</div>
+		<div class="gp-preloader-tagline">Crafting Precision Interiors</div>
+		<div class="gp-preloader-bar-track">
+			<div class="gp-preloader-bar-fill"></div>
+		</div>
+		<div class="gp-preloader-percent">00%</div>
+	</div>
+</div>
 
 <div class="page-wrapper">
  	

@@ -48,6 +48,207 @@ body {
   overflow-x: hidden;
 }
 
+/* ==========================================================================
+   ARCHITECTURAL SLIDING CURTAIN PRELOADER
+   ========================================================================== */
+html.gp-skip-preloader .gp-preloader {
+  display: none !important;
+}
+
+.gp-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+  pointer-events: all;
+  overflow: hidden;
+}
+
+.gp-preloader.is-opening {
+  pointer-events: none;
+}
+
+.gp-preloader.is-done {
+  display: none !important;
+}
+
+.gp-preloader-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background: linear-gradient(180deg, #131211 0%, #0b0b0a 100%);
+  will-change: transform;
+  transition: transform 0.78s cubic-bezier(0.77, 0, 0.175, 1);
+  z-index: 1;
+}
+
+.gp-preloader-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(212, 168, 83, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212, 168, 83, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  pointer-events: none;
+}
+
+.gp-preloader-left {
+  left: 0;
+  border-right: 1px solid rgba(212, 168, 83, 0.22);
+}
+
+.gp-preloader-right {
+  right: 0;
+  border-left: 1px solid rgba(212, 168, 83, 0.22);
+}
+
+.gp-preloader.is-opening .gp-preloader-left {
+  transform: translate3d(-102%, 0, 0);
+}
+
+.gp-preloader.is-opening .gp-preloader-right {
+  transform: translate3d(102%, 0, 0);
+}
+
+.gp-preloader-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: center;
+  background: linear-gradient(180deg, transparent 0%, rgba(212, 168, 83, 0.75) 50%, transparent 100%);
+  z-index: 2;
+  transition: transform 0.55s var(--gp-ease), opacity 0.3s ease;
+}
+
+.gp-preloader.is-ready .gp-preloader-seam {
+  transform: translateX(-50%) scaleY(1);
+}
+
+.gp-preloader.is-opening .gp-preloader-seam {
+  opacity: 0;
+}
+
+.gp-preloader-center {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 28px 34px;
+  border-radius: var(--gp-radius-md);
+  background: radial-gradient(circle at center, rgba(15, 14, 13, 0.96) 52%, rgba(11, 11, 10, 0) 100%);
+  transition: opacity 0.32s ease, transform 0.36s var(--gp-ease);
+}
+
+.gp-preloader.is-opening .gp-preloader-center {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+.gp-preloader-logo-wrap {
+  position: relative;
+  margin-bottom: 16px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: #141312;
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  animation: gpPreloaderLogoIn 0.55s var(--gp-ease) both;
+}
+
+@keyframes gpPreloaderLogoIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.gp-preloader-logo {
+  height: 58px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.gp-preloader-tagline {
+  font-family: var(--gp-font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--gp-gold-soft);
+  margin-bottom: 18px;
+  white-space: nowrap;
+}
+
+.gp-preloader-bar-track {
+  width: 220px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.gp-preloader-bar-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gp-gold-deep) 0%, var(--gp-gold-soft) 100%);
+  box-shadow: 0 0 10px rgba(212, 168, 83, 0.65);
+  transition: width 0.16s linear;
+}
+
+.gp-preloader-percent {
+  font-family: var(--gp-font-serif);
+  font-style: italic;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 640px) {
+  .gp-preloader-center {
+    padding: 20px;
+  }
+  .gp-preloader-logo {
+    height: 44px;
+  }
+  .gp-preloader-tagline {
+    font-size: 9.5px;
+    letter-spacing: 0.16em;
+    margin-bottom: 14px;
+  }
+  .gp-preloader-bar-track {
+    width: 170px;
+  }
+  .gp-preloader-percent {
+    font-size: 1.15rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-preloader-panel,
+  .gp-preloader-seam,
+  .gp-preloader-center {
+    transition-duration: 0.2s !important;
+  }
+}
+
 h1, h2, h3, h4, h5, h6,
 .sec-title h2,
 .sec-title-two h2,

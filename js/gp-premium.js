@@ -762,7 +762,72 @@
     });
   }
 
+  // Architectural Sliding Curtain Preloader Controller
+  function initPreloader() {
+    var preloader = document.getElementById('gp-preloader');
+    if (!preloader || preloader.dataset.gpInit === '1') return;
+    if (document.documentElement.classList.contains('gp-skip-preloader')) {
+      preloader.classList.add('is-done');
+      return;
+    }
+    preloader.dataset.gpInit = '1';
+
+    var fill = preloader.querySelector('.gp-preloader-bar-fill');
+    var pctEl = preloader.querySelector('.gp-preloader-percent');
+    var startTime = Date.now();
+    var minDuration = 780; // Crisp architectural reveal timing
+    var maxTimeout = 1600; // Hard safety cap so slow media never hangs
+    var progress = 0;
+    var opened = false;
+
+    requestAnimationFrame(function () {
+      preloader.classList.add('is-ready');
+    });
+
+    var progTimer = setInterval(function () {
+      if (progress < 90) {
+        progress += Math.max(2, Math.round((92 - progress) * 0.18));
+        if (progress > 92) progress = 92;
+        if (fill) fill.style.width = progress + '%';
+        if (pctEl) pctEl.textContent = (progress < 10 ? '0' : '') + progress + '%';
+      }
+    }, 36);
+
+    function openCurtain() {
+      if (opened) return;
+      opened = true;
+      clearInterval(progTimer);
+
+      var elapsed = Date.now() - startTime;
+      var wait = Math.max(0, minDuration - elapsed);
+
+      setTimeout(function () {
+        if (fill) fill.style.width = '100%';
+        if (pctEl) pctEl.textContent = '100%';
+
+        setTimeout(function () {
+          preloader.classList.add('is-opening');
+          try {
+            sessionStorage.setItem('gp_preloader_seen', '1');
+          } catch (e) {}
+
+          setTimeout(function () {
+            preloader.classList.add('is-done');
+          }, 820);
+        }, 160);
+      }, wait);
+    }
+
+    if (document.readyState === 'complete') {
+      openCurtain();
+    } else {
+      window.addEventListener('load', openCurtain, { once: true });
+      setTimeout(openCurtain, maxTimeout);
+    }
+  }
+
   function init() {
+    initPreloader();
     initDynamicYear();
     syncActiveNavState();
     syncStickyHeader();
