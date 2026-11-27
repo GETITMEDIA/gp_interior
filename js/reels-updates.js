@@ -1,9 +1,8 @@
 /**
- * GP Interiors - Cached Uniform Instagram Grid + In-Site Lightbox Player
- * - Keeps rendered Instagram embeds cached in DOM across tab switches (All / Reels / Posts)
- *   so switching tabs never destroys iframes or triggers "Loading preview..." again.
- * - Caches reels.json in sessionStorage for instant back/reload display + background revalidation.
- * - Supports both playing/viewing inside the website (inline + in-site modal player) and opening directly on Instagram.
+ * GP Interiors - Cached Uniform Updates Grid + Clickable External Link Support
+ * - Preserves EXACT URLs saved from /admin/ (Instagram, Facebook, YouTube, websites) without stripping or breaking redirects.
+ * - Keeps rendered Instagram embeds cached across filter switches (All / Reels / Posts) with 0ms switch time.
+ * - Ensures every newly added card, poster, fallback card, and action bar opens its exact destination cleanly.
  */
 (function () {
   'use strict';
@@ -30,7 +29,7 @@
   var loadMoreWrap = document.getElementById('gp-reels-loadmore-wrap');
   var loadMoreBtn = document.getElementById('gp-reels-loadmore-btn');
 
-  // Unified Full-View Lightbox Modal elements
+  // Unified Full-View Lightbox Modal
   var lightboxEl = document.getElementById('gp-ig-lightbox');
   var lbMediaWrap = lightboxEl ? lightboxEl.querySelector('.gp-ig-lightbox-media') : null;
   var lbTitleEl = document.getElementById('gp-ig-lb-title');
@@ -50,42 +49,66 @@
   var lastDataSignature = '';
   var embedScriptPromise = null;
   var lazyObserver = null;
-  var activeLightboxIframe = null;
+  var activeLightboxNode = null;
 
   function sanitizeRelativeImage(imgPath) {
     if (typeof imgPath !== 'string') return '';
     var trimmed = imgPath.trim();
     if (!trimmed || /^(javascript|data|vbscript):/i.test(trimmed)) return '';
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
-    var clean = trimmed.replace(/^\/+/, '');
-    return assetPrefix + clean;
+    return assetPrefix + trimmed.replace(/^\/+/, '');
   }
 
-  function parseInstagramEntry(entry) {
+  function extractYouTubeVideoId(urlObj) {
+    var host = urlObj.hostname.toLowerCase();
+    if (host === 'youtu.be') {
+      return urlObj.pathname.split('/').filter(Boolean)[0] || '';
+    }
+    if (host.includes('youtube.com')) {
+      var vParam = urlObj.searchParams.get('v');
+      if (vParam) return vParam;
+      var parts = urlObj.pathname.split('/').filter(Boolean);
+      if ((parts[0] === 'shorts' || parts[0] === 'embed') && parts[1]) {
+        return parts[1];
+      }
+    }
+    return '';
+  }
+
+  function parseEntryUrl(entry) {
     var imgSrc = sanitizeRelativeImage(entry && entry.image);
     if (imgSrc) {
       var extUrl = PROFILE_URL;
-      if (typeof entry.url === 'string' && /^https:\/\/(www\.)?instagram\.com\//i.test(entry.url.trim())) {
+      if (typeof entry.url === 'string' && /^https?:\/\//i.test(entry.url.trim())) {
         extUrl = entry.url.trim();
       }
       return {
         kind: 'poster',
         type: 'post',
+        platform: 'Instagram',
         imageSrc: imgSrc,
         canonicalUrl: extUrl
       };
     }
 
     if (!entry || typeof entry.url !== 'string') return null;
+    var raw = entry.url.trim();
+    if (!raw || /^(javascript|data|vbscript):/i.test(raw)) return null;
+
+    var normalized = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+    var parsed;
     try {
-      var parsed = new URL(entry.url.trim());
-      var host = parsed.hostname.toLowerCase();
-      if (host !== 'instagram.com' && host !== 'www.instagram.com' && host !== 'm.instagram.com') {
-        return null;
-      }
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        return null;
-      }
+      parsed = new URL(normalized);
+    } catch (e) {
+      return null;
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+
+    var exactUrl = parsed.href;
+    var host = parsed.hostname.toLowerCase();
+    var isInstagram = host === 'instagram.com' || host === 'www.instagram.com' || host === 'm.instagram.com';
+
+    if (isInstagram) {
       var segs = parsed.pathname.split('/').filter(Boolean);
       for (var i = 0; i < segs.length; i++) {
         var s = segs[i].toLowerCase();
@@ -93,23 +116,60 @@
           var shortcode = segs[i + 1].trim();
           if (/^[A-Za-z0-9_-]{4,40}$/.test(shortcode)) {
             var type = s === 'p' ? 'post' : 'reel';
-            var pathPrefix = type === 'reel' ? 'reel' : 'p';
-            var baseCanonical = 'https://www.instagram.com/' + pathPrefix + '/' + shortcode + '/';
+            var prefix = type === 'reel' ? 'reel' : 'p';
             return {
               kind: 'embed',
               type: type,
+              platform: 'Instagram',
               shortcode: shortcode,
-              canonicalUrl: baseCanonical,
-              embedPermalink: baseCanonical + '?utm_source=ig_embed',
-              modalEmbedUrl: baseCanonical + 'embed/'
+              canonicalUrl: exactUrl,
+              embedPermalink: 'https://www.instagram.com/' + prefix + '/' + shortcode + '/?utm_source=ig_embed'
             };
           }
         }
       }
-      return null;
-    } catch (e) {
-      return null;
+      return {
+        kind: 'external',
+        type: entry.type === 'reel' ? 'reel' : 'post',
+        platform: 'Instagram',
+        domain: 'instagram.com',
+        iconClass: 'fa fa-instagram',
+        canonicalUrl: exactUrl
+      };
     }
+
+    if (host.includes('youtube.com') || host === 'youtu.be') {
+      var ytId = extractYouTubeVideoId(parsed);
+      return {
+        kind: 'external',
+        type: entry.type === 'reel' ? 'reel' : 'post',
+        platform: 'YouTube',
+        domain: host.replace(/^www\./, ''),
+        iconClass: 'fa fa-youtube-play',
+        thumbUrl: ytId ? 'https://i.ytimg.com/vi/' + ytId + '/hqdefault.jpg' : '',
+        canonicalUrl: exactUrl
+      };
+    }
+
+    if (host.includes('facebook.com') || host === 'fb.watch' || host.includes('fb.com')) {
+      return {
+        kind: 'external',
+        type: entry.type === 'reel' ? 'reel' : 'post',
+        platform: 'Facebook',
+        domain: host.replace(/^www\./, ''),
+        iconClass: 'fa fa-facebook-official',
+        canonicalUrl: exactUrl
+      };
+    }
+
+    return {
+      kind: 'external',
+      type: entry.type === 'reel' ? 'reel' : 'post',
+      platform: 'Website',
+      domain: host.replace(/^www\./, ''),
+      iconClass: 'fa fa-external-link',
+      canonicalUrl: exactUrl
+    };
   }
 
   function sanitizeText(val, fallback) {
@@ -145,11 +205,11 @@
     return svg;
   }
 
-  /* ---------------- Unified Full-View Lightbox (Poster OR In-Site Reel Player) ---------------- */
-  function clearModalIframe() {
-    if (activeLightboxIframe) {
-      activeLightboxIframe.remove();
-      activeLightboxIframe = null;
+  /* ---------------- Lightbox / In-Site Player Modal ---------------- */
+  function clearModalEmbed() {
+    if (activeLightboxNode) {
+      activeLightboxNode.remove();
+      activeLightboxNode = null;
     }
   }
 
@@ -165,16 +225,16 @@
     currentLightboxIndex = (index + currentLightboxList.length) % currentLightboxList.length;
     var item = currentLightboxList[currentLightboxIndex];
 
-    clearModalIframe();
+    clearModalEmbed();
 
     lbTitleEl.textContent =
-      item.entry.title || (item.parsed.type === 'reel' ? 'GP Interiors Reel' : 'GP Interiors Design Post');
+      item.entry.title || (item.parsed.platform + ' ' + (item.parsed.type === 'reel' ? 'Reel' : 'Update'));
     lbCounterEl.textContent = (currentLightboxIndex + 1) + ' of ' + currentLightboxList.length + ' Updates';
     if (lbIgLinkEl) {
       lbIgLinkEl.href = item.parsed.canonicalUrl || PROFILE_URL;
       var span = lbIgLinkEl.querySelector('span');
       if (span) {
-        span.textContent = item.parsed.kind === 'embed' ? 'Open on Instagram' : 'View @gp_interiors_pondy';
+        span.textContent = 'Open on ' + item.parsed.platform;
       }
     }
 
@@ -182,7 +242,7 @@
       lbImgEl.hidden = false;
       lbImgEl.src = item.parsed.imageSrc;
       lbImgEl.alt = item.entry.title || 'GP Interiors Design Update';
-    } else {
+    } else if (item.parsed.kind === 'embed') {
       lbImgEl.hidden = true;
       lbImgEl.removeAttribute('src');
       if (lbMediaWrap) {
@@ -196,16 +256,27 @@
         link.href = item.parsed.canonicalUrl;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.textContent = 'View on Instagram';
+        link.textContent = 'Open on Instagram';
         bq.appendChild(link);
         wrap.appendChild(bq);
         lbMediaWrap.insertBefore(wrap, lbNextBtn || null);
-        activeLightboxIframe = wrap;
+        activeLightboxNode = wrap;
         loadInstagramEmbedScriptOnce().then(function (ok) {
           if (ok && window.instgrm && window.instgrm.Embeds) {
             try { window.instgrm.Embeds.process(wrap); } catch (e) {}
           }
         });
+      }
+    } else {
+      lbImgEl.hidden = true;
+      lbImgEl.removeAttribute('src');
+      if (lbMediaWrap) {
+        var extCard = buildExternalStageLink(item);
+        extCard.style.maxWidth = '420px';
+        extCard.style.height = '380px';
+        extCard.style.borderRadius = '12px';
+        lbMediaWrap.insertBefore(extCard, lbNextBtn || null);
+        activeLightboxNode = extCard;
       }
     }
 
@@ -220,7 +291,7 @@
   function closeLightbox() {
     if (!lightboxEl) return;
     lightboxEl.hidden = true;
-    clearModalIframe();
+    clearModalEmbed();
     lbImgEl.hidden = false;
     lbImgEl.removeAttribute('src');
     document.body.style.overflow = '';
@@ -243,7 +314,7 @@
     if (e.key === 'ArrowRight') showLightboxAt(currentLightboxIndex + 1);
   });
 
-  /* ---------------- Instagram Official Embeds ---------------- */
+  /* ---------------- Official Instagram Embeds & Clickable Fallback ---------------- */
   function loadInstagramEmbedScriptOnce() {
     if (window.instgrm && window.instgrm.Embeds && typeof window.instgrm.Embeds.process === 'function') {
       return Promise.resolve(true);
@@ -273,8 +344,12 @@
   }
 
   function createFallbackCard(entry, parsed, message) {
-    var box = document.createElement('div');
-    box.className = 'gp-reel-fallback-state';
+    var linkBox = document.createElement('a');
+    linkBox.className = 'gp-reel-fallback-state';
+    linkBox.href = parsed.canonicalUrl;
+    linkBox.target = '_blank';
+    linkBox.rel = 'noopener noreferrer';
+    linkBox.setAttribute('aria-label', 'Open ' + (entry.title || parsed.platform) + ' in new tab');
 
     var iconWrap = document.createElement('div');
     iconWrap.className = 'gp-reel-fallback-badge';
@@ -289,18 +364,27 @@
 
     var p = document.createElement('p');
     p.className = 'gp-reel-fallback-msg';
-    p.textContent = message || 'Tap "Play Here" above or "View more on Instagram" below.';
+    p.textContent = message || 'Click to view directly on ' + parsed.platform + '.';
 
-    box.appendChild(iconWrap);
-    box.appendChild(h);
-    box.appendChild(p);
-    return box;
+    var ctaPill = document.createElement('span');
+    ctaPill.className = 'gp-reel-fallback-cta';
+    ctaPill.textContent = 'Open on Instagram \u2197';
+
+    linkBox.appendChild(iconWrap);
+    linkBox.appendChild(h);
+    linkBox.appendChild(p);
+    linkBox.appendChild(ctaPill);
+    return linkBox;
   }
 
-  function createLoadingBox() {
-    var box = document.createElement('div');
+  function createLoadingBox(entry, parsed) {
+    var box = document.createElement('a');
     box.className = 'gp-reel-loading-state';
+    box.href = parsed.canonicalUrl;
+    box.target = '_blank';
+    box.rel = 'noopener noreferrer';
     box.setAttribute('aria-busy', 'true');
+    box.setAttribute('aria-label', 'Open ' + (entry.title || parsed.platform) + ' while loading preview');
 
     var spinner = document.createElement('div');
     spinner.className = 'gp-reel-spinner';
@@ -308,7 +392,7 @@
 
     var txt = document.createElement('span');
     txt.className = 'gp-reel-loading-text';
-    txt.textContent = 'Loading preview...';
+    txt.textContent = 'Loading preview... (Click to open)';
 
     box.appendChild(spinner);
     box.appendChild(txt);
@@ -348,14 +432,14 @@
 
     loadInstagramEmbedScriptOnce().then(function (scriptOk) {
       if (!scriptOk) {
-        revealFallback('Preview unavailable — tap "View more on Instagram" below.');
+        revealFallback('Click anywhere on this card to open directly on Instagram.');
         return;
       }
 
       try {
         window.instgrm.Embeds.process(hostEl);
       } catch (err) {
-        revealFallback('Tap "View more on Instagram" below to watch directly.');
+        revealFallback('Click anywhere on this card to open directly on Instagram.');
         return;
       }
 
@@ -372,7 +456,7 @@
         }
         if (attempts >= 22) {
           clearInterval(timer);
-          revealFallback('Private or restricted embed — click "View more on Instagram" below.');
+          revealFallback('Click anywhere on this card to open directly on Instagram.');
         }
       }, 250);
     });
@@ -406,6 +490,57 @@
     lazyObserver.observe(stageEl);
   }
 
+  function buildExternalStageLink(item) {
+    var entry = item.entry;
+    var parsed = item.parsed;
+
+    var anchor = document.createElement('a');
+    anchor.className = 'gp-external-stage-link';
+    anchor.href = parsed.canonicalUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.setAttribute('aria-label', 'Open ' + (entry.title || parsed.platform) + ' at ' + parsed.canonicalUrl);
+
+    if (parsed.thumbUrl) {
+      var thumb = document.createElement('img');
+      thumb.className = 'gp-external-thumb';
+      thumb.src = parsed.thumbUrl;
+      thumb.alt = entry.title || parsed.platform + ' Preview';
+      thumb.loading = 'lazy';
+      anchor.appendChild(thumb);
+    }
+
+    var overlay = document.createElement('div');
+    overlay.className = 'gp-external-overlay';
+
+    var badge = document.createElement('div');
+    badge.className = 'gp-reel-fallback-badge';
+    var ic = document.createElement('i');
+    ic.className = parsed.iconClass || 'fa fa-external-link';
+    ic.setAttribute('aria-hidden', 'true');
+    badge.appendChild(ic);
+
+    var title = document.createElement('h3');
+    title.className = 'gp-reel-fallback-title';
+    title.style.color = parsed.thumbUrl ? '#ffffff' : '#1c1915';
+    title.textContent = entry.title || parsed.platform + ' Update';
+
+    var domain = document.createElement('span');
+    domain.className = 'gp-external-domain';
+    domain.textContent = parsed.domain || parsed.platform;
+
+    var cta = document.createElement('span');
+    cta.className = 'gp-reel-fallback-cta';
+    cta.textContent = 'Open on ' + parsed.platform + ' \u2197';
+
+    overlay.appendChild(badge);
+    overlay.appendChild(title);
+    overlay.appendChild(domain);
+    overlay.appendChild(cta);
+    anchor.appendChild(overlay);
+    return anchor;
+  }
+
   function createIconActionLink(href, label, svgEl) {
     var a = document.createElement('a');
     a.className = 'gp-ig-icon-link';
@@ -437,7 +572,9 @@
       viewMore.href = parsed.canonicalUrl;
       viewMore.target = '_blank';
       viewMore.rel = 'noopener noreferrer';
-      viewMore.textContent = 'View more on Instagram';
+      viewMore.textContent = parsed.platform === 'Instagram'
+        ? 'View more on Instagram'
+        : 'Open link on ' + parsed.platform + ' \u2197';
     }
 
     var iconsRow = document.createElement('div');
@@ -451,22 +588,22 @@
     var shareSvg = createSvgIcon([{ tag: 'path', attrs: { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' } }, { tag: 'polyline', attrs: { points: '16 6 12 2 8 6' } }, { tag: 'line', attrs: { x1: '12', y1: '2', x2: '12', y2: '15' } }], 20);
     var bookmarkSvg = createSvgIcon([{ tag: 'path', attrs: { d: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' } }], 20);
 
-    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Like on Instagram', heartSvg));
-    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Comment on Instagram', commentSvg));
-    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Share on Instagram', shareSvg));
+    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Like post', heartSvg));
+    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Comment on post', commentSvg));
+    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Share post', shareSvg));
 
     iconsRow.appendChild(leftIcons);
-    iconsRow.appendChild(createIconActionLink(parsed.canonicalUrl, 'Save on Instagram', bookmarkSvg));
+    iconsRow.appendChild(createIconActionLink(parsed.canonicalUrl, 'Save post', bookmarkSvg));
 
     var metaRow = document.createElement('div');
     metaRow.className = 'gp-ig-handle-meta';
 
     var handleLink = document.createElement('a');
     handleLink.className = 'gp-ig-bar-username';
-    handleLink.href = PROFILE_URL;
+    handleLink.href = parsed.kind === 'poster' ? PROFILE_URL : parsed.canonicalUrl;
     handleLink.target = '_blank';
     handleLink.rel = 'noopener noreferrer';
-    handleLink.textContent = 'gp_interiors_pondy';
+    handleLink.textContent = parsed.platform === 'Instagram' ? 'gp_interiors_pondy' : parsed.platform;
 
     var rightLabel = document.createElement('span');
     rightLabel.className = 'gp-ig-bar-caption';
@@ -497,10 +634,18 @@
     var cornerBadge = document.createElement('span');
     cornerBadge.className = 'gp-reel-corner-badge';
     var cornerIcon = document.createElement('i');
-    cornerIcon.className = parsed.type === 'reel' ? 'fa fa-play' : 'fa fa-clone';
+    cornerIcon.className = parsed.kind === 'external'
+      ? parsed.iconClass || 'fa fa-external-link'
+      : parsed.type === 'reel'
+      ? 'fa fa-play'
+      : 'fa fa-clone';
     cornerIcon.setAttribute('aria-hidden', 'true');
     var cornerLabel = document.createElement('span');
-    cornerLabel.textContent = parsed.type === 'reel' ? 'Reel' : 'Post';
+    cornerLabel.textContent = parsed.kind === 'external'
+      ? parsed.platform
+      : parsed.type === 'reel'
+      ? 'Reel'
+      : 'Post';
     cornerBadge.appendChild(cornerIcon);
     cornerBadge.appendChild(cornerLabel);
     stage.appendChild(cornerBadge);
@@ -527,7 +672,7 @@
       posterBtn.appendChild(img);
       posterBtn.appendChild(zoomPill);
       stage.appendChild(posterBtn);
-    } else {
+    } else if (parsed.kind === 'embed') {
       var expandBtn = document.createElement('button');
       expandBtn.type = 'button';
       expandBtn.className = 'gp-reel-expand-btn';
@@ -538,12 +683,14 @@
       });
       stage.appendChild(expandBtn);
 
-      stage.appendChild(createLoadingBox());
+      stage.appendChild(createLoadingBox(entry, parsed));
       var host = document.createElement('div');
       host.className = 'gp-reel-embed-host';
       stage.appendChild(host);
       observeStage(stage, entry, parsed);
       card._gpStage = stage;
+    } else {
+      stage.appendChild(buildExternalStageLink(item));
     }
 
     card.appendChild(stage);
@@ -611,7 +758,6 @@
     }
   }
 
-  /* Toggle card visibility WITHOUT destroying live iframe embeds */
   function renderCachedView() {
     var matching = getMatchingItems(activeFilter);
     var limit = visibleLimitByFilter[activeFilter] || PAGE_SIZE;
@@ -637,7 +783,6 @@
     if (stateEl) stateEl.hidden = true;
     gridWrapEl.hidden = false;
 
-    // Ensure every visible item is mounted once (in exact newest-first order)
     visibleSlice.forEach(function (item) {
       var existing = mountedCardMap.get(item.entry.id);
       if (!existing) {
@@ -652,7 +797,6 @@
       }
     });
 
-    // Hide non-matching cards IN PLACE so loaded Instagram iframes stay cached in DOM
     mountedCardMap.forEach(function (rec, id) {
       if (!visibleIdSet.has(id)) {
         rec.card.hidden = true;
@@ -718,7 +862,7 @@
     indexed.forEach(function (pair) {
       var entry = pair.entry;
       if (!entry || entry.published === false) return;
-      var parsed = parseInstagramEntry(entry);
+      var parsed = parseEntryUrl(entry);
       if (!parsed) return;
       items.push({
         uploadOrder: items.length + 1,
@@ -754,12 +898,9 @@
         return [i.entry.id, i.entry.url, i.entry.image, i.entry.title, i.entry.sortOrder, i.entry.createdAt];
       })
     );
-    if (nextSig === lastDataSignature) {
-      return; // Same data — keep cached DOM & iframes untouched
-    }
+    if (nextSig === lastDataSignature) return;
     lastDataSignature = nextSig;
 
-    // Reset DOM cache only when underlying feed items actually changed
     allPublishedItems = nextItems;
     mountedCardMap.clear();
     gridEl.textContent = '';
@@ -785,17 +926,7 @@
   }
 
   async function init() {
-    // Paint fast from session cache while fetching fresh JSON in background
-    try {
-      var cachedRaw = sessionStorage.getItem(JSON_CACHE_KEY);
-      if (cachedRaw) {
-        var cachedJson = JSON.parse(cachedRaw);
-        if (Array.isArray(cachedJson)) {
-          loadDataArray(cachedJson);
-        }
-      }
-    } catch (e) {}
-
+    // Load ADMIN_SYNC_KEY first if present before stale session cache
     var fetchedJson = null;
     try {
       var resp = await fetch(dataSrc + '?v=' + Date.now(), { cache: 'no-store' });
@@ -825,12 +956,24 @@
     if (fetchedJson) {
       try { sessionStorage.setItem(JSON_CACHE_KEY, JSON.stringify(fetchedJson)); } catch (e3) {}
       loadDataArray(fetchedJson);
-    } else if (!lastDataSignature) {
-      showGlobalMessage(
-        'Unable to Load Updates Feed',
-        'Open this site over HTTP/HTTPS (or local web server) so data/reels.json can load.'
-      );
+      return;
     }
+
+    try {
+      var cachedRaw = sessionStorage.getItem(JSON_CACHE_KEY);
+      if (cachedRaw) {
+        var cachedJson = JSON.parse(cachedRaw);
+        if (Array.isArray(cachedJson)) {
+          loadDataArray(cachedJson);
+          return;
+        }
+      }
+    } catch (e4) {}
+
+    showGlobalMessage(
+      'Unable to Load Updates Feed',
+      'Open this site over HTTP/HTTPS (or local web server) so data/reels.json can load.'
+    );
   }
 
   if (typeof BroadcastChannel !== 'undefined') {

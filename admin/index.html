@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Instagram Updates Admin | GP Interiors Pondy</title>
+  <title>Admin Login &amp; Updates Manager | GP Interiors Pondy</title>
   <link rel="shortcut icon" href="../images/fav_icon.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,29 +18,41 @@
       <div class="auth-brand">
         <img src="../images/GP LOGO update.png" alt="GP Interiors Logo" class="auth-logo" />
         <span class="eyebrow">GP INTERIORS PONDY</span>
-        <h1 id="auth-heading" class="auth-title">Updates Admin Login</h1>
-        <p class="auth-subtitle">Sign in to paste Instagram Reel &amp; Post URLs and publish directly to your Updates page.</p>
+        <h1 id="auth-heading" class="auth-title">Admin Sign In</h1>
+        <p class="auth-subtitle">Sign in with your administrator email and password to add Instagram Reels, Posts, or external showcase links.</p>
       </div>
 
       <div id="auth-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
 
       <form id="admin-login-form" class="auth-form" novalidate>
         <div class="form-group">
-          <label for="admin-passcode-input" class="form-label">Admin Passcode</label>
+          <label for="admin-email-input" class="form-label">Admin Email</label>
+          <input
+            id="admin-email-input"
+            type="email"
+            class="form-control"
+            autocomplete="username"
+            placeholder="gpinterior@admin.com"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="admin-passcode-input" class="form-label">Password</label>
           <div class="password-wrap">
             <input
               id="admin-passcode-input"
               type="password"
               class="form-control"
               autocomplete="current-password"
-              placeholder="Enter admin passcode"
+              placeholder="Enter password"
               required
             />
-            <button type="button" id="toggle-passcode-btn" class="password-toggle" aria-label="Show passcode">Show</button>
+            <button type="button" id="toggle-passcode-btn" class="password-toggle" aria-label="Show password">Show</button>
           </div>
         </div>
 
-        <button type="submit" id="auth-submit-btn" class="btn-primary btn-block">Unlock Admin Panel</button>
+        <button type="submit" id="auth-submit-btn" class="btn-primary btn-block">Sign In to Admin</button>
       </form>
 
       <div class="auth-footer">
@@ -55,13 +67,13 @@
       <div class="dash-header-left">
         <img src="../images/GP LOGO update.png" alt="GP Interiors" class="dash-logo" />
         <div>
-          <span class="eyebrow">INSTAGRAM JSON MANAGER</span>
-          <h1 class="dash-title">Reels &amp; Posts Admin</h1>
+          <span class="eyebrow">GP INTERIORS &bull; UPDATES CMS</span>
+          <h1 class="dash-title">Reels, Posts &amp; Links Admin</h1>
         </div>
       </div>
       <div class="dash-header-actions">
         <a href="../update.html" target="_blank" rel="noopener noreferrer" class="btn-primary">Open Updates Page &#8599;</a>
-        <button type="button" id="logout-btn" class="btn-outline btn-header-ghost">Lock / Logout</button>
+        <button type="button" id="logout-btn" class="btn-outline btn-header-ghost">Log Out</button>
       </div>
     </header>
 
@@ -71,8 +83,8 @@
         <div class="panel-header panel-header--wrap">
           <div>
             <span class="eyebrow" id="form-mode-eyebrow">1-STEP PUBLISH</span>
-            <h2 id="add-heading" class="panel-title">Paste Instagram Reel or Post URL</h2>
-            <p class="panel-subtitle">Just paste any <code>/reel/...</code> or <code>/p/...</code> link and click Save — type &amp; upload order are handled automatically.</p>
+            <h2 id="add-heading" class="panel-title">Add Instagram Reel, Post, or External Link</h2>
+            <p class="panel-subtitle">Paste any Instagram, Facebook, YouTube, or website URL and click Save — your exact link opens when visitors click its card.</p>
           </div>
           <span id="detected-type-pill" class="badge-pill badge-pill--neutral">Waiting for URL</span>
         </div>
@@ -84,15 +96,15 @@
 
           <div class="quick-input-row">
             <div class="form-group quick-url-group">
-              <label for="reel-url-input" class="form-label">Instagram Reel or Post URL</label>
+              <label for="reel-url-input" class="form-label">Post / Reel / Website URL</label>
               <input
                 id="reel-url-input"
                 type="url"
                 class="form-control form-control--lg"
-                placeholder="https://www.instagram.com/reel/... or https://www.instagram.com/p/..."
+                placeholder="https://www.instagram.com/reel/... or any Facebook / YouTube / web link"
                 required
               />
-              <small id="url-validation-hint" class="field-hint">Supports both Reels (<code>/reel/ID/</code>) and Posts (<code>/p/ID/</code>).</small>
+              <small id="url-validation-hint" class="field-hint">Supports Instagram Reels &amp; Posts, Facebook, YouTube, and external links.</small>
             </div>
 
             <div class="form-group quick-title-group">
@@ -147,13 +159,13 @@
         </div>
       </section>
 
-      <!-- Overview KPIs + Manage Upload-Order List -->
+      <!-- Manage List -->
       <section class="panel-card" aria-labelledby="manage-list-heading">
         <div class="panel-header panel-header--wrap">
           <div>
             <span class="eyebrow">NEWEST FIRST &bull; DRAG TO REORDER</span>
             <h2 id="manage-list-heading" class="panel-title">Instagram Feed Items (<span id="stat-total">0</span>)</h2>
-            <p class="panel-subtitle">Newest item appears at #1 (top of Updates page) and oldest at the bottom. Drag or use ▲ ▼ to reorder.</p>
+            <p class="panel-subtitle">Newest item appears at #1 (top of Updates page) and oldest at the bottom. Drag or use &#9650; &#9660; to reorder.</p>
           </div>
 
           <div class="admin-filter-pills" id="admin-filter-tabs">
@@ -164,8 +176,8 @@
         </div>
 
         <div id="admin-reels-empty" class="empty-box" hidden>
-          <h3>No Instagram Items Here</h3>
-          <p>Paste a Reel or Post URL above and click Save &amp; Publish.</p>
+          <h3>No Feed Items Yet</h3>
+          <p>Paste any Instagram, Facebook, YouTube, or website link above and click Save &amp; Publish.</p>
         </div>
 
         <div id="admin-reels-list" class="admin-reels-list"></div>
@@ -189,14 +201,14 @@
           <div class="panel-header">
             <div>
               <span class="eyebrow">ADMIN SECURITY</span>
-              <h2 class="panel-title">Change Admin Passcode</h2>
+              <h2 class="panel-title">Update Admin Password</h2>
             </div>
           </div>
-          <p class="panel-subtitle">Generates a salted PBKDF2 hash JSON for <code>admin/admin-access.json</code> (no plaintext password in code).</p>
+          <p class="panel-subtitle">Generates a new PBKDF2 hash JSON for <code>admin/admin-access.json</code> (no plaintext password in code).</p>
           <div class="hash-gen-form">
             <div class="form-group">
-              <label for="new-passcode-input" class="form-label">New Passcode</label>
-              <input id="new-passcode-input" type="password" class="form-control" placeholder="Minimum 8 characters" />
+              <label for="new-passcode-input" class="form-label">New Password</label>
+              <input id="new-passcode-input" type="password" class="form-control" placeholder="Enter new password" />
             </div>
             <button type="button" id="generate-hash-btn" class="btn-dark">Generate &amp; Download <code>admin-access.json</code></button>
           </div>

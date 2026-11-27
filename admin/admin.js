@@ -68,45 +68,70 @@
   }
 
   function parseInstagramUrl(rawUrl) {
-    if (typeof rawUrl !== 'string') return { ok: false, error: 'Please paste an Instagram URL.' };
+    if (typeof rawUrl !== 'string') return { ok: false, error: 'Please paste a URL.' };
     var trimmed = rawUrl.trim();
-    if (!trimmed) return { ok: false, error: 'Please paste an Instagram Reel or Post URL.' };
+    if (!trimmed) return { ok: false, error: 'Please enter a valid link or URL.' };
+    if (/^(javascript|data|vbscript):/i.test(trimmed)) {
+      return { ok: false, error: 'Unsafe URL scheme is not allowed.' };
+    }
 
+    var normalizedInput = /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
     var parsed;
     try {
-      parsed = new URL(trimmed);
+      parsed = new URL(normalizedInput);
     } catch (e) {
-      return { ok: false, error: 'Invalid URL. Paste https://www.instagram.com/reel/... or /p/...' };
+      return { ok: false, error: 'Invalid URL. Example: https://www.instagram.com/reel/... or https://youtube.com/...' };
     }
 
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return { ok: false, error: 'Only HTTPS/HTTP Instagram links are supported.' };
+      return { ok: false, error: 'Only HTTP/HTTPS links are supported.' };
     }
 
     var host = parsed.hostname.toLowerCase();
-    if (host !== 'instagram.com' && host !== 'www.instagram.com' && host !== 'm.instagram.com') {
-      return { ok: false, error: 'URL must belong to instagram.com.' };
-    }
+    var isInstagram = host === 'instagram.com' || host === 'www.instagram.com' || host === 'm.instagram.com';
 
-    var segs = parsed.pathname.split('/').filter(Boolean);
-    for (var i = 0; i < segs.length; i++) {
-      var s = segs[i].toLowerCase();
-      if ((s === 'reel' || s === 'reels' || s === 'p') && i + 1 < segs.length) {
-        var shortcode = segs[i + 1].trim();
-        if (/^[A-Za-z0-9_-]{4,40}$/.test(shortcode)) {
-          var type = s === 'p' ? 'post' : 'reel';
-          var prefix = type === 'reel' ? 'reel' : 'p';
-          return {
-            ok: true,
-            type: type,
-            shortcode: shortcode,
-            canonicalUrl: 'https://www.instagram.com/' + prefix + '/' + shortcode + '/'
-          };
+    if (isInstagram) {
+      var segs = parsed.pathname.split('/').filter(Boolean);
+      for (var i = 0; i < segs.length; i++) {
+        var s = segs[i].toLowerCase();
+        if ((s === 'reel' || s === 'reels' || s === 'p') && i + 1 < segs.length) {
+          var shortcode = segs[i + 1].trim();
+          if (/^[A-Za-z0-9_-]{4,40}$/.test(shortcode)) {
+            var type = s === 'p' ? 'post' : 'reel';
+            return {
+              ok: true,
+              type: type,
+              platform: type === 'reel' ? 'Instagram Reel' : 'Instagram Post',
+              shortcode: shortcode,
+              exactUrl: parsed.href,
+              canonicalUrl: parsed.href
+            };
+          }
         }
       }
+      return {
+        ok: true,
+        type: 'post',
+        platform: 'Instagram Link',
+        shortcode: host,
+        exactUrl: parsed.href,
+        canonicalUrl: parsed.href
+      };
     }
 
-    return { ok: false, error: 'Link must contain /reel/ID/ or /p/ID/.' };
+    var platform = 'External Link';
+    if (host.includes('youtube.com') || host === 'youtu.be') platform = 'YouTube';
+    else if (host.includes('facebook.com') || host === 'fb.watch' || host.includes('fb.com')) platform = 'Facebook';
+    else platform = host.replace(/^www\./, '');
+
+    return {
+      ok: true,
+      type: 'post',
+      platform: platform,
+      shortcode: host.replace(/^www\./, ''),
+      exactUrl: parsed.href,
+      canonicalUrl: parsed.href
+    };
   }
 
   function sanitizePlainText(val, fallback) {
@@ -216,6 +241,7 @@
   var authScreen = document.getElementById('admin-auth-screen');
   var dashScreen = document.getElementById('admin-dashboard-screen');
   var loginForm = document.getElementById('admin-login-form');
+  var emailInput = document.getElementById('admin-email-input');
   var passcodeInput = document.getElementById('admin-passcode-input');
   var togglePassBtn = document.getElementById('toggle-passcode-btn');
   var authAlert = document.getElementById('auth-alert');
@@ -281,10 +307,14 @@
     togglePassBtn.textContent = show ? 'Hide' : 'Show';
   });
 
-  async function verifyPasscodeAgainstJson(passcode) {
+  async function verifyPasscodeAgainstJson(email, passcode) {
     var resp = await fetch(ACCESS_JSON_SRC + '?v=' + Date.now(), { cache: 'no-store' });
     if (!resp.ok) throw new Error('Could not load admin-access.json.');
     var cfg = await resp.json();
+    var expectedEmail = String(cfg.email || 'gpinterior@admin.com').trim().toLowerCase();
+    if (String(email || '').trim().toLowerCase() !== expectedEmail) {
+      return false;
+    }
     var derivedHex = await derivePbkdf2Hex(passcode, cfg.salt, cfg.iterations || 100000);
     return constantTimeEqualHex(derivedHex, cfg.hash.toLowerCase());
   }
@@ -305,27 +335,28 @@
       return;
     }
 
+    var email = emailInput ? emailInput.value.trim() : '';
     var pass = passcodeInput.value;
-    if (!pass) {
-      authAlert.textContent = 'Please enter admin passcode.';
+    if (!email || !pass) {
+      authAlert.textContent = 'Please enter both admin email and password.';
       authAlert.hidden = false;
       return;
     }
 
     authSubmitBtn.disabled = true;
-    authSubmitBtn.textContent = 'Checking...';
+    authSubmitBtn.textContent = 'Signing in...';
     try {
-      var ok = await verifyPasscodeAgainstJson(pass);
+      var ok = await verifyPasscodeAgainstJson(email, pass);
       if (!ok) {
         state.failedAttempts += 1;
         if (state.failedAttempts >= 5) {
           state.lockUntil = Date.now() + 60000;
           state.failedAttempts = 0;
         }
-        authAlert.textContent = 'Incorrect admin passcode.';
+        authAlert.textContent = 'Invalid admin email or password.';
         authAlert.hidden = false;
         authSubmitBtn.disabled = false;
-        authSubmitBtn.textContent = 'Unlock Admin Panel';
+        authSubmitBtn.textContent = 'Sign In to Admin';
         return;
       }
 
@@ -336,7 +367,7 @@
       authAlert.textContent = err.message || 'Authentication failed.';
       authAlert.hidden = false;
       authSubmitBtn.disabled = false;
-      authSubmitBtn.textContent = 'Unlock Admin Panel';
+      authSubmitBtn.textContent = 'Sign In to Admin';
     }
   });
 
@@ -345,12 +376,13 @@
     dashScreen.hidden = true;
     authScreen.hidden = false;
     authSubmitBtn.disabled = false;
-    authSubmitBtn.textContent = 'Unlock Admin Panel';
+    authSubmitBtn.textContent = 'Sign In to Admin';
   });
 
   /* ---------------- Browser Live Sync + Direct File Save ---------------- */
   function syncUpdatesPageImmediately() {
     try {
+      sessionStorage.setItem('gp_ig_json_cache_v2', JSON.stringify(state.items));
       localStorage.setItem(
         ADMIN_SYNC_KEY,
         JSON.stringify({ baseHash: state.baseHash, items: state.items, ts: Date.now() })
@@ -484,15 +516,15 @@
       detectedTypePill.className = 'badge-pill badge-pill--neutral';
       detectedTypePill.textContent = 'Waiting for URL';
       urlHint.className = 'field-hint';
-      urlHint.textContent = 'Supports both Reels (/reel/ID/) and Posts (/p/ID/).';
+      urlHint.textContent = 'Supports Instagram Reels & Posts, Facebook, YouTube, and external links.';
       return;
     }
     var parsed = parseInstagramUrl(val);
     if (parsed.ok) {
       detectedTypePill.className = 'badge-pill ' + (parsed.type === 'reel' ? 'badge-pill--reel' : 'badge-pill--post');
-      detectedTypePill.textContent = (parsed.type === 'reel' ? 'Detected: Reel' : 'Detected: Post') + ' • ' + parsed.shortcode;
+      detectedTypePill.textContent = parsed.platform;
       urlHint.className = 'field-hint field-hint--ok';
-      urlHint.textContent = 'Valid Instagram ' + parsed.type.toUpperCase() + ' ready to publish.';
+      urlHint.textContent = 'Exact link preserved (' + parsed.platform + ') — ready to publish.';
     } else {
       detectedTypePill.className = 'badge-pill badge-pill--neutral';
       detectedTypePill.textContent = 'Invalid URL';
@@ -522,32 +554,47 @@
     label.className = 'row-badges';
     var pill = document.createElement('span');
     pill.className = 'badge-pill ' + (parsed.type === 'reel' ? 'badge-pill--reel' : 'badge-pill--post');
-    pill.textContent = parsed.type.toUpperCase() + ' Preview';
-    var urlTxt = document.createElement('span');
+    pill.textContent = parsed.platform + ' Preview';
+    var urlTxt = document.createElement('a');
     urlTxt.className = 'field-hint';
+    urlTxt.href = parsed.canonicalUrl;
+    urlTxt.target = '_blank';
+    urlTxt.rel = 'noopener noreferrer';
     urlTxt.textContent = parsed.canonicalUrl;
     label.appendChild(pill);
     label.appendChild(urlTxt);
 
-    var bq = document.createElement('blockquote');
-    bq.className = 'instagram-media';
-    bq.setAttribute('data-instgrm-permalink', parsed.canonicalUrl + '?utm_source=ig_embed');
-    bq.setAttribute('data-instgrm-version', '14');
-    var a = document.createElement('a');
-    a.href = parsed.canonicalUrl;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.textContent = 'Open on Instagram (' + parsed.shortcode + ')';
-    bq.appendChild(a);
-
     previewStage.appendChild(label);
-    previewStage.appendChild(bq);
 
-    loadInstagramEmbedScriptOnce(function (ok) {
-      if (ok && window.instgrm && window.instgrm.Embeds) {
-        window.instgrm.Embeds.process(previewStage);
-      }
-    });
+    if (parsed.platform === 'Instagram Reel' || parsed.platform === 'Instagram Post') {
+      var prefix = parsed.type === 'reel' ? 'reel' : 'p';
+      var bq = document.createElement('blockquote');
+      bq.className = 'instagram-media';
+      bq.setAttribute('data-instgrm-permalink', 'https://www.instagram.com/' + prefix + '/' + parsed.shortcode + '/?utm_source=ig_embed');
+      bq.setAttribute('data-instgrm-version', '14');
+      var a = document.createElement('a');
+      a.href = parsed.canonicalUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = 'Open on Instagram (' + parsed.shortcode + ')';
+      bq.appendChild(a);
+      previewStage.appendChild(bq);
+
+      loadInstagramEmbedScriptOnce(function (ok) {
+        if (ok && window.instgrm && window.instgrm.Embeds) {
+          window.instgrm.Embeds.process(previewStage);
+        }
+      });
+    } else {
+      var extLink = document.createElement('a');
+      extLink.href = parsed.canonicalUrl;
+      extLink.target = '_blank';
+      extLink.rel = 'noopener noreferrer';
+      extLink.className = 'btn-primary';
+      extLink.style.marginTop = '12px';
+      extLink.textContent = 'Open ' + parsed.platform + ' Link \u2197';
+      previewStage.appendChild(extLink);
+    }
   });
 
   function resetForm() {
@@ -857,7 +904,7 @@
     var saltBytes = window.crypto.getRandomValues(new Uint8Array(16));
     var saltHex = bytesToHex(saltBytes.buffer);
     var hashHex = await derivePbkdf2Hex(rawPass, saltHex, 100000);
-    var cfg = JSON.stringify({ algorithm: 'PBKDF2-SHA256', iterations: 100000, salt: saltHex, hash: hashHex }, null, 2) + '\n';
+    var cfg = JSON.stringify({ algorithm: 'PBKDF2-SHA256', email: 'gpinterior@admin.com', iterations: 100000, salt: saltHex, hash: hashHex }, null, 2) + '\n';
 
     var blob = new Blob([cfg], { type: 'application/json' });
     var u = URL.createObjectURL(blob);

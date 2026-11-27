@@ -1,6 +1,7 @@
 {
   "algorithm": "PBKDF2-SHA256",
+  "email": "gpinterior@admin.com",
   "iterations": 100000,
-  "salt": "115c0c95240ed7a2629ebf6e26cc9d10",
-  "hash": "b750f02d8b8db7b97d555bc91523173178ae323e2ed483cb7a1f101548ba7fbf"
+  "salt": "97f7c69e8cc2d4fec155a4d21ab6ca1d",
+  "hash": "9aab9c985214ad0548ad948f044dbec1b3da2e758439554ad4a4b3ab9e67be1f"
 }

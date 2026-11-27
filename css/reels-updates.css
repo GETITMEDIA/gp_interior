@@ -272,7 +272,7 @@
   box-shadow: none !important;
 }
 
-/* Loading State inside 4:5 Media Window */
+/* Loading Skeleton */
 .gp-reel-loading-state {
   position: absolute;
   inset: 0;
@@ -287,6 +287,9 @@
   gap: 10px;
   padding: 18px;
   text-align: center;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
 }
 
 @keyframes gpReelShimmer {
@@ -313,7 +316,7 @@
   color: #6b5e4c;
 }
 
-/* Fallback State filling same 4:5 window cleanly */
+/* Fallback & Clickable Link Cards filling same 1:1 window cleanly */
 .gp-reel-fallback-state {
   position: absolute;
   inset: 0;
@@ -327,6 +330,78 @@
   justify-content: center;
   text-align: center;
   gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gp-reel-fallback-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: #141311;
+  color: #f3d28e;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.gp-external-stage-link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  text-decoration: none;
+  color: #161513;
+  background: radial-gradient(circle at top right, rgba(196, 150, 69, 0.18), transparent 55%), #fbf8f1;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.gp-external-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.gp-external-stage-link:hover .gp-external-thumb {
+  transform: scale(1.03);
+}
+
+.gp-external-overlay {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 22px 18px;
+  gap: 10px;
+}
+
+.gp-external-thumb + .gp-external-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(14, 13, 12, 0.15) 0%, rgba(14, 13, 12, 0.78) 100%);
+  color: #ffffff;
+  justify-content: flex-end;
+  padding-bottom: 20px;
+}
+
+.gp-external-domain {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+  word-break: break-all;
 }
 
 .gp-reel-fallback-badge {

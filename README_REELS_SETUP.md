@@ -3,17 +3,17 @@
 Pure static **HTML5 + CSS3 + Vanilla JS + `data/reels.json`** — no Node.js server required.
 
 ## Admin Panel URL & Login
-- **Local Server (VS Code Live Server / XAMPP / Python):**
-  - Open: `http://localhost:<PORT>/admin/` (for example `http://127.0.0.1:5500/admin/`)
+- **Local Server (VS Code Live Server):**
+  - Open: `http://127.0.0.1:5501/admin/` (or `http://localhost:<PORT>/admin/`)
 - **Live Hosting (e.g., `gpinterior.in`):**
   - Open: `https://gpinterior.in/admin/`
-- **Initial Admin Passcode:** `GPInteriors#2026`
-  *(Change it anytime from the **Change Admin Passcode** card at the bottom of `/admin` and replace `admin/admin-access.json`.)*
+- **Admin Email:** `gpinterior@admin.com`
+- **Admin Password:** `admin`
+  *(Use **Update Admin Password** inside `/admin` to rotate credentials anytime and replace `admin/admin-access.json`.)*
 
 ## How It Works
-1. Open `/admin/` and unlock with your passcode.
-2. Paste any public Instagram **Reel** (`https://www.instagram.com/reel/...`) or **Post** (`https://www.instagram.com/p/...`) URL.
-3. Click **Save & Publish**.
+1. Open `/admin/` and sign in with `gpinterior@admin.com` and password `admin`.
+2. Paste any **Instagram Reel/Post**, **Facebook**, **YouTube**, or **website URL** and click **Save & Publish** — the exact URL is preserved and opens cleanly when visitors click its card on Updates.
    - **Newest-First Ordering:** Every newly added Reel or Post is inserted at `#1` (`sortOrder: 1`, top of the list and Updates page), pushing older items down (`#2`, `#3`...), even when multiple items share the same date (`createdAt` timestamp tracks exact order). Drag-and-drop or `▲` / `▼` reorders cleanly anytime.
    - Changes sync immediately to `/updates/` / `update.html` in your browser preview.
    - On desktop Chrome/Edge, click **Connect & Auto-Save `data/reels.json`** once to automatically overwrite the real `data/reels.json` file on disk every time you save/edit/delete/reorder. Or click **Download `reels.json`** to upload into `data/reels.json` on your web server.
