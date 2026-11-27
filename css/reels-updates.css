@@ -635,6 +635,22 @@
   padding: 12px;
   min-height: 280px;
   max-height: 70vh;
+  overflow-y: auto;
+}
+
+.gp-ig-lightbox-embed-wrap {
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+}
+
+.gp-ig-lightbox-embed-wrap .instagram-media,
+.gp-ig-lightbox-embed-wrap iframe {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  margin: 0 auto !important;
+  border-radius: 10px !important;
 }
 
 .gp-ig-lightbox-img {
@@ -644,6 +660,42 @@
   height: auto;
   object-fit: contain;
   border-radius: 8px;
+}
+
+.gp-ig-lightbox-embed {
+  width: 100%;
+  max-width: 420px;
+  height: 66vh;
+  max-height: 580px;
+  border: 0;
+  border-radius: 12px;
+  background: #141311;
+}
+
+.gp-reel-expand-btn {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid rgba(245, 216, 150, 0.38);
+  border-radius: 999px;
+  background: rgba(18, 17, 15, 0.78);
+  backdrop-filter: blur(4px);
+  color: #f5d896;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.gp-reel-expand-btn:hover,
+.gp-reel-expand-btn:focus-visible {
+  background: #141311;
+  transform: scale(1.03);
 }
 
 .gp-ig-lb-nav {
