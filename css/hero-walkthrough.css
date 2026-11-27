@@ -1,8 +1,8 @@
 /* ==========================================================================
    GP INTERIOR - RESPONSIVE ARCHITECTURAL WALKTHROUGH HERO
-   - Desktop (>= 992px): Fullscreen 100vh Canvas Scroll-Scrubbing (unchanged speed)
+   - Desktop (>= 992px): Pure Fullscreen 100vh Canvas Scroll-Scrubbing (unchanged speed)
    - Tablet (768px - 991px): Slower, smoother damped Canvas Scroll-Scrubbing
-   - Mobile (< 768px): Slower, smoother Canvas Scroll-Scrubbing with reduced movement
+   - Mobile (< 768px): Pure Fullscreen Canvas with slower, ultra-smooth touch scroll
    - prefers-reduced-motion: Static calm frame without scroll-scrub motion
    ========================================================================== */
 
@@ -30,16 +30,16 @@ html, body {
     background: transparent !important;
 }
 
-/* Pinned to Viewport */
+/* Pinned Fullscreen Viewport */
 .hero-sticky-pin {
     position: fixed !important;
     top: 0 !important;
     left: 0 !important;
     width: 100% !important;
     height: 100vh !important;
-    height: 100lvh !important;
+    height: 100dvh !important;
     overflow: hidden;
-    background-color: #000000;
+    background-color: #0b0b0b;
     z-index: 1;
     will-change: visibility;
 }
@@ -67,8 +67,8 @@ html, body {
     pointer-events: none;
     background: linear-gradient(180deg,
         rgba(0, 0, 0, 0.70) 0%,
-        rgba(0, 0, 0, 0.20) 12%,
-        transparent 25%);
+        rgba(0, 0, 0, 0.22) 14%,
+        transparent 28%);
 }
 
 /* Minimal Bottom Progress Line */
@@ -131,7 +131,7 @@ html, body {
 @media (min-width: 768px) and (max-width: 991px) {
     .hero-walkthrough-desktop {
         display: block !important;
-        height: 250vh; /* Balanced tablet scroll travel */
+        height: 245vh; /* Balanced tablet scroll travel */
     }
     .hero-sticky-pin {
         display: block !important;
@@ -144,7 +144,7 @@ html, body {
 @media (max-width: 767px) {
     .hero-walkthrough-desktop {
         display: block !important;
-        height: 185vh; /* Reduced vertical movement for touch ergonomics */
+        height: 185vh; /* Reduced vertical movement for smooth mobile touch scroll */
     }
     .hero-sticky-pin {
         display: block !important;

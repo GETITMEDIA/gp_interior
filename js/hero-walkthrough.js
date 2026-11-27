@@ -2,7 +2,7 @@
  * GP Interior - Responsive Architectural Walkthrough Engine
  * - Desktop (>= 992px): Unchanged 1:1 Canvas Scroll-Scrubbing across 240 frames
  * - Tablet (768px - 991px): Slightly slower, smoothly eased Canvas Scroll-Scrubbing
- * - Mobile (< 768px): Slower, ultra-smooth Canvas Scroll-Scrubbing with reduced frame movement
+ * - Mobile (< 768px): Pure Fullscreen Canvas with slower, silky touch momentum & reduced travel
  * - Honors prefers-reduced-motion cleanly
  */
 
@@ -33,8 +33,8 @@
         if (width >= DESKTOP_MIN) {
             return {
                 mode: 'desktop',
-                lerp: 1,           // Immediate 1:1 desktop scroll response (unchanged)
-                maxFrameRatio: 1,  // Full 240-frame walkthrough
+                lerp: 1,            // Immediate 1:1 desktop scroll response (unchanged)
+                maxFrameRatio: 1,   // Full 240-frame walkthrough
                 preloadStep: 5
             };
         }
@@ -42,15 +42,15 @@
             return {
                 mode: 'tablet',
                 lerp: 0.12,         // Slightly slower, silky momentum easing
-                maxFrameRatio: 0.72,// Calibrated tablet walkthrough distance (~173 frames)
+                maxFrameRatio: 0.72,// Balanced tablet walkthrough distance (~173 frames)
                 preloadStep: 3
             };
         }
         return {
             mode: 'mobile',
-            lerp: 0.08,             // Slower, dampened smoothing to prevent touch jumpiness
-            maxFrameRatio: 0.44,    // Reduced movement (~106 frames) for smooth mobile perf
-            preloadStep: 3
+            lerp: 0.08,             // Slower, dampened smoothing for fluid touch scroll
+            maxFrameRatio: 0.55,    // Reduced movement (~132 frames) for smooth performance
+            preloadStep: 2
         };
     }
 
@@ -63,8 +63,8 @@
     let rafId = null;
     let scrollTicking = false;
     let activeProfile = getProfile(window.innerWidth);
-    let lastCanvasWidth = 0;
-    let lastCanvasHeight = 0;
+    let lastCssWidth = 0;
+    let lastCssHeight = 0;
 
     function getFrameSrc(index) {
         const frameNum = String(index + 1).padStart(4, '0');
@@ -114,6 +114,9 @@
         const canvasHeight = canvas.height;
         if (!canvasWidth || !canvasHeight) return;
 
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
         const imgRatio = imgToDraw.width / imgToDraw.height;
         const canvasRatio = canvasWidth / canvasHeight;
 
@@ -131,39 +134,41 @@
             offsetY = 0;
         }
 
+        ctx.fillStyle = '#0b0b0b';
+        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
         ctx.drawImage(imgToDraw, offsetX, offsetY, renderWidth, renderHeight);
         currentRenderedIndex = targetIndex;
     }
 
     function resizeCanvas(force) {
-        const dpr = Math.min(window.devicePixelRatio || 1, activeProfile.mode === 'mobile' ? 1.5 : 2);
-        const rect = canvas.getBoundingClientRect();
-        const nextW = Math.floor(rect.width * dpr);
-        const nextH = Math.floor(rect.height * dpr);
+        const rect = stickyPin.getBoundingClientRect();
+        const displayWidth = Math.max(1, Math.round(rect.width || window.innerWidth));
+        const displayHeight = Math.max(1, Math.round(rect.height || window.innerHeight));
 
-        if (!nextW || !nextH) return;
-
-        // Avoid canvas reallocation jitter from mobile URL bar collapse when width is unchanged
-        if (!force && activeProfile.mode !== 'desktop' && nextW === lastCanvasWidth && Math.abs(nextH - lastCanvasHeight) < 150) {
+        if (!force && displayWidth === lastCssWidth && displayHeight === lastCssHeight) {
             return;
         }
 
-        canvas.width = nextW;
-        canvas.height = nextH;
-        lastCanvasWidth = nextW;
-        lastCanvasHeight = nextH;
+        const dpr = Math.min(window.devicePixelRatio || 1, activeProfile.mode === 'mobile' ? 1.5 : 2);
+        const targetW = Math.round(displayWidth * dpr);
+        const targetH = Math.round(displayHeight * dpr);
 
-        if (currentRenderedIndex >= 0) {
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+        }
+        lastCssWidth = displayWidth;
+        lastCssHeight = displayHeight;
+
+        if (currentRenderedIndex !== -1) {
             renderFrame(currentRenderedIndex);
-        } else if (loadedIndices.has(0)) {
-            renderFrame(0);
         }
     }
 
     function startPreloading() {
         const maxFrameCount = prefersReducedMotion
             ? 1
-            : Math.max(1, Math.round(TOTAL_FRAMES * activeProfile.maxFrameRatio));
+            : Math.max(1, Math.ceil(TOTAL_FRAMES * activeProfile.maxFrameRatio));
         const step = activeProfile.preloadStep;
 
         // Priority 1: Immediate opening frame
@@ -180,10 +185,10 @@
             loadFrame(i);
         }
 
-        // Priority 3: Fill intermediate frames gently when idle
+        // Priority 3: Fill intermediate frames gently when idle for zero stepping on slow mobile scroll
         setTimeout(function () {
             let i = 1;
-            const batchSize = activeProfile.mode === 'mobile' ? 6 : 12;
+            const batchSize = activeProfile.mode === 'mobile' ? 8 : 12;
 
             function loadBatch() {
                 let count = 0;
@@ -198,12 +203,12 @@
                     if (window.requestIdleCallback) {
                         window.requestIdleCallback(loadBatch, { timeout: 250 });
                     } else {
-                        setTimeout(loadBatch, 40);
+                        setTimeout(loadBatch, 35);
                     }
                 }
             }
             loadBatch();
-        }, 250);
+        }, 200);
     }
 
     function applyProgress(progressValue) {
@@ -229,7 +234,7 @@
         rafId = null;
 
         const diff = targetProgress - smoothedProgress;
-        if (Math.abs(diff) < 0.0008 || activeProfile.lerp >= 1 || prefersReducedMotion) {
+        if (Math.abs(diff) < 0.0006 || activeProfile.lerp >= 1 || prefersReducedMotion) {
             smoothedProgress = targetProgress;
             applyProgress(smoothedProgress);
             return;
@@ -243,7 +248,8 @@
 
     function updateScrollState() {
         const rect = heroSection.getBoundingClientRect();
-        const totalScrollable = Math.max(1, rect.height - window.innerHeight);
+        const viewportH = stickyPin.getBoundingClientRect().height || window.innerHeight;
+        const totalScrollable = Math.max(1, rect.height - viewportH);
 
         if (rect.bottom <= 0) {
             stickyPin.style.visibility = 'hidden';
@@ -261,11 +267,11 @@
         targetProgress = Math.max(0, Math.min(1, Math.max(0, -rect.top) / totalScrollable));
 
         if (activeProfile.lerp >= 1) {
-            // Desktop: exact direct frame scrubbing speed unchanged
+            // Desktop: exact direct 1:1 frame scrubbing speed unchanged
             smoothedProgress = targetProgress;
             applyProgress(smoothedProgress);
         } else if (!rafId) {
-            // Tablet & Mobile: start damped smooth catch-up animation loop
+            // Tablet & Mobile: smooth momentum catch-up loop
             rafId = window.requestAnimationFrame(animateSmoothLoop);
         }
     }
