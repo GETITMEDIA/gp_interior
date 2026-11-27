@@ -1,0 +1,122 @@
+[
+  {
+    "id": "gal-001",
+    "image": "images/1 (2).png",
+    "title": "Modern UPVC Living Showcase",
+    "category": "Interior Showcase",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 1,
+    "createdAt": "2026-11-27T11:00:00.000Z"
+  },
+  {
+    "id": "gal-002",
+    "image": "images/2.jpg",
+    "title": "Contemporary UPVC Modular Kitchen",
+    "category": "Modular Kitchen",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 2,
+    "createdAt": "2026-11-27T10:59:00.000Z"
+  },
+  {
+    "id": "gal-003",
+    "image": "images/kk1.jpg",
+    "title": "Gloss Finish PVC Kitchen Cabinetry",
+    "category": "Modular Kitchen",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 3,
+    "createdAt": "2026-11-27T10:58:00.000Z"
+  },
+  {
+    "id": "gal-004",
+    "image": "images/4.jpg",
+    "title": "Custom UPVC Wardrobe & Loft System",
+    "category": "Wardrobe",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 4,
+    "createdAt": "2026-11-27T10:57:00.000Z"
+  },
+  {
+    "id": "gal-005",
+    "image": "images/kk2.webp",
+    "title": "Designer PVC False Ceiling & Lighting",
+    "category": "False Ceiling",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 5,
+    "createdAt": "2026-11-27T10:56:00.000Z"
+  },
+  {
+    "id": "gal-006",
+    "image": "images/6.jpg",
+    "title": "Executive Bedroom Wardrobe Work",
+    "category": "Bedroom",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 6,
+    "createdAt": "2026-11-27T10:55:00.000Z"
+  },
+  {
+    "id": "gal-007",
+    "image": "images/5.jpg",
+    "title": "Modern TV Unit & Wall Paneling",
+    "category": "TV Unit",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 7,
+    "createdAt": "2026-11-27T10:54:00.000Z"
+  },
+  {
+    "id": "gal-008",
+    "image": "images/ga2.webp",
+    "title": "Completed Puducherry Home Interior",
+    "category": "Interior Showcase",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 8,
+    "createdAt": "2026-11-27T10:53:00.000Z"
+  },
+  {
+    "id": "gal-009",
+    "image": "images/3.jpg",
+    "title": "Elegant Sliding Cupboard Finish",
+    "category": "Wardrobe",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 9,
+    "createdAt": "2026-11-27T10:52:00.000Z"
+  },
+  {
+    "id": "gal-010",
+    "image": "images/kk3.jpg",
+    "title": "Two-Tone UPVC Kitchen Renovation",
+    "category": "Modular Kitchen",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 10,
+    "createdAt": "2026-11-27T10:51:00.000Z"
+  },
+  {
+    "id": "gal-011",
+    "image": "images/kk4.jpg",
+    "title": "Compact Studio Kitchen Handover",
+    "category": "Modular Kitchen",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 11,
+    "createdAt": "2026-11-27T10:50:00.000Z"
+  },
+  {
+    "id": "gal-012",
+    "image": "images/kk5.jpg",
+    "title": "Bespoke UPVC Pooja & Storage Design",
+    "category": "Pooja Room",
+    "date": "2026-11-27",
+    "published": true,
+    "sortOrder": 12,
+    "createdAt": "2026-11-27T10:49:00.000Z"
+  }
+]

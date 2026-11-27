@@ -54,7 +54,9 @@
   function sanitizeRelativeImage(imgPath) {
     if (typeof imgPath !== 'string') return '';
     var trimmed = imgPath.trim();
-    if (!trimmed || /^(javascript|data|vbscript):/i.test(trimmed)) return '';
+    if (!trimmed || /^(javascript|vbscript):/i.test(trimmed)) return '';
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
+    if (/^data:/i.test(trimmed)) return '';
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
     return assetPrefix + trimmed.replace(/^\/+/, '');
   }
@@ -115,8 +117,9 @@
         if ((s === 'reel' || s === 'reels' || s === 'p') && i + 1 < segs.length) {
           var shortcode = segs[i + 1].trim();
           if (/^[A-Za-z0-9_-]{4,40}$/.test(shortcode)) {
-            var type = s === 'p' ? 'post' : 'reel';
-            var prefix = type === 'reel' ? 'reel' : 'p';
+            var detectedType = s === 'p' ? 'post' : 'reel';
+            var type = (entry.type === 'post' || entry.type === 'reel') ? entry.type : detectedType;
+            var prefix = s === 'p' ? 'p' : 'reel';
             return {
               kind: 'embed',
               type: type,
@@ -673,16 +676,6 @@
       posterBtn.appendChild(zoomPill);
       stage.appendChild(posterBtn);
     } else if (parsed.kind === 'embed') {
-      var expandBtn = document.createElement('button');
-      expandBtn.type = 'button';
-      expandBtn.className = 'gp-reel-expand-btn';
-      expandBtn.textContent = '\u2922 Play Here';
-      expandBtn.setAttribute('aria-label', 'Play or expand ' + (entry.title || parsed.type) + ' inside website');
-      expandBtn.addEventListener('click', function () {
-        openModalForItem(item);
-      });
-      stage.appendChild(expandBtn);
-
       stage.appendChild(createLoadingBox(entry, parsed));
       var host = document.createElement('div');
       host.className = 'gp-reel-embed-host';
@@ -987,6 +980,17 @@
       });
     } catch (e) {}
   }
+
+  window.addEventListener('storage', function (e) {
+    if (e && e.key === ADMIN_SYNC_KEY && e.newValue) {
+      try {
+        var syncObj = JSON.parse(e.newValue);
+        if (syncObj && Array.isArray(syncObj.items)) {
+          loadDataArray(syncObj.items);
+        }
+      } catch (err3) {}
+    }
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
