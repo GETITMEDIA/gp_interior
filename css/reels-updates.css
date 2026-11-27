@@ -1,6 +1,6 @@
 /* ==========================================================================
-   GP INTERIORS - UPDATES INSTAGRAM REELS SHOWCASE
-   Matches GP Interiors ivory, white, charcoal, and warm brass design tokens
+   GP INTERIORS - INSTAGRAM UPDATES GRID (MIXED POSTS + REELS)
+   Instagram-inspired clean 3 / 2 / 1 grid with filter tabs (All / Reels / Posts)
    ========================================================================== */
 
 [hidden] {
@@ -9,7 +9,7 @@
 
 .gp-reels-section {
   position: relative;
-  padding: 76px 0 80px;
+  padding: 64px 0 74px;
   background-color: #ffffff;
   border-bottom: 1px solid rgba(196, 150, 69, 0.16);
 }
@@ -20,9 +20,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 36px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid rgba(139, 101, 32, 0.14);
+  margin-bottom: 24px;
 }
 
 .gp-reels-eyebrow {
@@ -35,7 +33,7 @@
   letter-spacing: 0.15em;
   text-transform: uppercase;
   color: #9e7329;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .gp-reels-eyebrow::before {
@@ -49,7 +47,7 @@
 .gp-reels-heading {
   margin: 0 0 8px;
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(2rem, 3.2vw, 2.8rem);
+  font-size: clamp(2rem, 3.2vw, 2.75rem);
   font-weight: 700;
   line-height: 1.15;
   color: #161513;
@@ -60,21 +58,21 @@
   font-size: 15.5px;
   line-height: 1.6;
   color: #5c5346;
-  max-width: 620px;
+  max-width: 600px;
 }
 
 .gp-reels-profile-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .gp-reels-handle-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 18px;
+  padding: 10px 16px;
   border-radius: 999px;
   border: 1.5px solid rgba(139, 101, 32, 0.28);
   background: #fbf8f1;
@@ -97,7 +95,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 12px 22px;
+  padding: 11px 22px;
   border-radius: 999px;
   background: linear-gradient(135deg, #c49645 0%, #dfb76a 100%);
   color: #141311 !important;
@@ -114,115 +112,91 @@
   box-shadow: 0 16px 30px -10px rgba(196, 150, 69, 0.78);
 }
 
-/* Sub-section Headings */
-.gp-reels-subhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 22px;
-}
-
-.gp-reels-subhead h3 {
-  margin: 0;
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: #1c1915;
-}
-
-.gp-reels-count-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #f6f1e6;
-  color: #6b5224;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-/* Featured Reel Spotlight */
-.gp-featured-wrap {
-  margin-bottom: 48px;
-}
-
-.gp-featured-card {
-  display: grid;
-  grid-template-columns: minmax(290px, 410px) minmax(0, 1fr);
-  gap: 28px;
-  background: linear-gradient(145deg, #ffffff 0%, #fbf8f1 100%);
-  border: 1.5px solid rgba(196, 150, 69, 0.42);
-  border-radius: 20px;
-  padding: 24px;
-  box-shadow: 0 18px 44px -20px rgba(34, 24, 10, 0.16);
-  align-items: center;
-}
-
-.gp-featured-info {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.gp-featured-badge-row {
+/* Instagram-Style Filter Bar */
+.gp-ig-filter-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0 22px;
+  margin-bottom: 26px;
+  border-top: 1px solid #efe7d8;
+  border-bottom: 1px solid #efe7d8;
 }
 
-.gp-reel-featured-badge {
+.gp-ig-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gp-ig-filter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
+  gap: 8px;
+  padding: 9px 18px;
   border-radius: 999px;
-  background: #141311;
-  color: #e9c37a;
-  font-size: 11.5px;
+  border: 1.5px solid #e5dccb;
+  background: #faf7f1;
+  color: #4f463a;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-.gp-reel-date {
+.gp-ig-filter-btn:hover,
+.gp-ig-filter-btn:focus-visible {
+  border-color: #c49645;
+  color: #161513;
+}
+
+.gp-ig-filter-btn.is-active {
+  background: #141311;
+  border-color: #141311;
+  color: #f3d28e;
+}
+
+.gp-ig-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(196, 150, 69, 0.2);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.gp-ig-filter-btn.is-active .gp-ig-filter-count {
+  background: rgba(243, 210, 142, 0.2);
+  color: #f3d28e;
+}
+
+.gp-ig-order-note {
   font-size: 12.5px;
   font-weight: 600;
-  color: #7a6f5f;
+  color: #776c5b;
 }
 
-.gp-featured-title {
-  margin: 0;
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(1.75rem, 2.5vw, 2.3rem);
-  font-weight: 700;
-  line-height: 1.2;
-  color: #161513;
-  overflow-wrap: break-word;
-}
-
-.gp-featured-desc {
-  margin: 0;
-  font-size: 15.5px;
-  line-height: 1.7;
-  color: #4f473d;
-  overflow-wrap: break-word;
-}
-
-/* Responsive Grid: 3 cols Desktop, 2 cols Tablet, 1 col Mobile */
+/* Instagram Mixed 3 / 2 / 1 Column Grid */
 .gp-reels-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  gap: 22px;
   align-items: stretch;
 }
 
 .gp-reel-card {
   background: #ffffff;
   border: 1px solid #eadfcd;
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -232,18 +206,56 @@
 }
 
 .gp-reel-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-3px);
   border-color: rgba(196, 150, 69, 0.65);
-  box-shadow: 0 20px 42px -18px rgba(82, 56, 18, 0.2);
+  box-shadow: 0 18px 38px -18px rgba(82, 56, 18, 0.2);
 }
 
-/* Embed Stage with reserved dimensions to prevent layout shift (CLS) */
+.gp-reel-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  background: #fcfaf5;
+  border-bottom: 1px solid #f0e7d8;
+}
+
+.gp-reel-type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gp-reel-type-pill--reel {
+  background: rgba(196, 150, 69, 0.16);
+  color: #8b5e14;
+}
+
+.gp-reel-type-pill--post {
+  background: #f0ece3;
+  color: #4f4639;
+}
+
+.gp-reel-order-tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8a7f6d;
+}
+
+/* Reserved Embed Stage to avoid Layout Shift */
 .gp-reel-media-stage {
   position: relative;
   background: #faf7f0;
-  border-bottom: 1px solid #efe7d8;
-  padding: 12px;
-  min-height: 460px;
+  padding: 10px;
+  min-height: 440px;
+  flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -252,13 +264,6 @@
   overflow: hidden;
 }
 
-.gp-featured-card .gp-reel-media-stage {
-  border: 1px solid #ece2cf;
-  border-radius: 16px;
-  min-height: 480px;
-}
-
-/* Force Instagram embed wrapper to fit viewport down to 320px */
 .gp-reel-embed-host {
   width: 100%;
   min-width: 0;
@@ -269,9 +274,9 @@
 
 .gp-reel-embed-host.is-pending-embed {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  top: 12px;
+  left: 10px;
+  right: 10px;
+  top: 10px;
   opacity: 0;
   pointer-events: none;
 }
@@ -283,14 +288,14 @@
   min-width: 0 !important;
   max-width: 100% !important;
   margin: 0 !important;
-  border-radius: 12px !important;
+  border-radius: 10px !important;
 }
 
-/* Loading Skeleton / State */
+/* Loading Skeleton */
 .gp-reel-loading-state {
   width: 100%;
-  min-height: 420px;
-  border-radius: 14px;
+  min-height: 410px;
+  border-radius: 12px;
   background: linear-gradient(120deg, #f6f2e9 25%, #fcfaf5 50%, #f6f2e9 75%);
   background-size: 200% 100%;
   animation: gpReelShimmer 1.5s infinite linear;
@@ -299,7 +304,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 24px;
+  padding: 20px;
   text-align: center;
   border: 1px solid #ebe1cf;
 }
@@ -310,8 +315,8 @@
 }
 
 .gp-reel-spinner {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 3px solid rgba(196, 150, 69, 0.25);
   border-top-color: #c49645;
@@ -328,15 +333,15 @@
   color: #6b5e4c;
 }
 
-/* Fallback / Unavailable Reel Card */
+/* Fallback Card */
 .gp-reel-fallback-state {
   width: 100%;
-  min-height: 410px;
-  border-radius: 14px;
+  min-height: 380px;
+  border-radius: 12px;
   background: radial-gradient(circle at top right, rgba(196, 150, 69, 0.14), transparent 55%),
               #fbf8f2;
   border: 1px dashed rgba(139, 101, 32, 0.42);
-  padding: 28px 20px;
+  padding: 26px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -346,15 +351,15 @@
 }
 
 .gp-reel-fallback-badge {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
   background: linear-gradient(135deg, #c49645, #dfb76a);
   color: #141311;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 22px;
 }
 
 .gp-reel-fallback-title {
@@ -363,93 +368,60 @@
   font-size: 22px;
   font-weight: 700;
   color: #1c1915;
-  overflow-wrap: break-word;
 }
 
 .gp-reel-fallback-msg {
   margin: 0;
   font-size: 13.5px;
-  line-height: 1.55;
+  line-height: 1.5;
   color: #665b4c;
-  max-width: 280px;
+  max-width: 260px;
 }
 
-/* Card Copy Body & Footer */
-.gp-reel-card-body {
-  padding: 18px 20px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-
-.gp-reel-card-meta {
+.gp-reel-card-footer {
+  padding: 11px 14px;
+  border-top: 1px solid #f0e7d8;
+  background: #fcfaf5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.gp-reel-type-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(196, 150, 69, 0.14);
-  color: #8b5e14;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.gp-reel-card-title {
-  margin: 0;
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 1.45rem;
-  font-weight: 700;
-  line-height: 1.25;
-  color: #161513;
-  overflow-wrap: break-word;
-}
-
-.gp-reel-card-desc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: #5c5346;
-  flex: 1;
-  overflow-wrap: break-word;
+.gp-reel-caption-mini {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #3d352a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .gp-reel-view-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 11px 18px;
+  gap: 6px;
+  padding: 7px 13px;
   border-radius: 999px;
   background: #141311;
   color: #f3d28e !important;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   text-decoration: none;
-  transition: background 0.2s ease, transform 0.2s ease;
-  align-self: flex-start;
+  flex-shrink: 0;
+  transition: background 0.2s ease;
 }
 
 .gp-reel-view-btn:hover,
 .gp-reel-view-btn:focus-visible {
-  background: #2b261f;
-  transform: translateY(-1px);
+  background: #2e2922;
 }
 
-/* Pagination / Load More */
+/* Pagination & Empty States */
 .gp-reels-pagination {
-  margin-top: 34px;
+  margin-top: 32px;
   text-align: center;
 }
 
@@ -457,95 +429,62 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 13px 28px;
+  padding: 12px 26px;
   border-radius: 999px;
   border: 1.5px solid #c49645;
   background: #ffffff;
   color: #5a4014;
   font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
 }
 
-.gp-reels-loadmore-btn:hover,
-.gp-reels-loadmore-btn:focus-visible {
+.gp-reels-loadmore-btn:hover {
   background: #c49645;
   color: #141311;
 }
 
-/* Empty & Global Status Box */
 .gp-reels-empty-box {
   text-align: center;
-  padding: 48px 24px;
-  border-radius: 18px;
+  padding: 46px 22px;
+  border-radius: 16px;
   background: #faf7f0;
   border: 1px dashed rgba(139, 101, 32, 0.35);
 }
 
 .gp-reels-empty-box h3 {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 28px;
+  font-size: 26px;
   color: #181614;
 }
 
 .gp-reels-empty-box p {
   margin: 0 0 18px;
   color: #5c5346;
-  font-size: 15px;
-  max-width: 520px;
-  margin-left: auto;
-  margin-right: auto;
+  font-size: 14.5px;
 }
 
-/* Handover Gallery Section Label Adjustment */
-.gp-handover-section-note {
-  margin-bottom: 12px;
-}
-
-/* ---------------- Responsive Breakpoints ---------------- */
+/* Responsive Breakpoints (1440 / 1024 / 768 / 375 / 320) */
 @media (max-width: 1023.98px) {
   .gp-reels-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-  }
-  .gp-featured-card {
-    grid-template-columns: 1fr;
-    gap: 22px;
-  }
-  .gp-featured-card .gp-reel-media-stage {
-    min-height: 430px;
+    gap: 18px;
   }
 }
 
 @media (max-width: 639.98px) {
-  [hidden] {
-  display: none !important;
-}
-
-.gp-reels-section {
-    padding: 52px 0 56px;
+  .gp-reels-section {
+    padding: 46px 0 54px;
   }
   .gp-reels-grid {
     grid-template-columns: 1fr;
-    gap: 18px;
+    gap: 16px;
   }
-  .gp-featured-card {
-    padding: 16px;
-  }
-  .gp-reel-media-stage,
-  .gp-featured-card .gp-reel-media-stage {
-    padding: 10px;
+  .gp-reel-media-stage {
+    padding: 8px;
     min-height: 390px;
-  }
-  .gp-reel-card-body {
-    padding: 16px;
-  }
-  .gp-reel-view-btn {
-    width: 100%;
   }
   .gp-reels-profile-actions {
     width: 100%;
@@ -560,8 +499,7 @@
 @media (prefers-reduced-motion: reduce) {
   .gp-reel-card,
   .gp-reels-follow-btn,
-  .gp-reel-view-btn,
-  .gp-reels-loadmore-btn {
+  .gp-reel-view-btn {
     transition: none !important;
     transform: none !important;
   }

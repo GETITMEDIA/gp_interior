@@ -2,22 +2,24 @@
   'use strict';
 
   var SESSION_AUTH_KEY = 'gp_reels_admin_authenticated_v1';
-  var OPTIONAL_DRAFT_STORAGE_KEY = 'gp_reels_optional_draft_preview_v1';
+  var ADMIN_SYNC_KEY = 'gp_ig_feed_sync_v2';
   var REELS_JSON_SRC = '../data/reels.json';
   var ACCESS_JSON_SRC = 'admin-access.json';
+  var syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('gp_ig_feed_channel') : null;
 
   var state = {
-    reels: [],
+    items: [],
+    baseHash: null,
     dirty: false,
     fileHandle: null,
     pendingDeleteId: null,
     dragSourceId: null,
+    adminFilter: 'all',
     failedAttempts: 0,
-    lockUntil: 0,
-    previewModalUrl: ''
+    lockUntil: 0
   };
 
-  /* ---------------- Utilities & Validation ---------------- */
+  /* ---------------- Utilities ---------------- */
   function bytesToHex(buf) {
     return Array.from(new Uint8Array(buf))
       .map(function (b) { return b.toString(16).padStart(2, '0'); })
@@ -32,6 +34,15 @@
     return arr;
   }
 
+  function simpleStringHash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return String(h >>> 0);
+  }
+
   async function derivePbkdf2Hex(passcode, saltHex, iterations) {
     var enc = new TextEncoder();
     var keyMaterial = await window.crypto.subtle.importKey(
@@ -42,12 +53,7 @@
       ['deriveBits']
     );
     var derived = await window.crypto.subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        salt: hexToBytes(saltHex),
-        iterations: iterations || 100000,
-        hash: 'SHA-256'
-      },
+      { name: 'PBKDF2', salt: hexToBytes(saltHex), iterations: iterations || 100000, hash: 'SHA-256' },
       keyMaterial,
       256
     );
@@ -57,26 +63,24 @@
   function constantTimeEqualHex(a, b) {
     if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
     var diff = 0;
-    for (var i = 0; i < a.length; i++) {
-      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    }
+    for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
     return diff === 0;
   }
 
-  function parseInstagramReelUrl(rawUrl) {
-    if (typeof rawUrl !== 'string') return { ok: false, error: 'Reel URL is required.' };
+  function parseInstagramUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return { ok: false, error: 'Please paste an Instagram URL.' };
     var trimmed = rawUrl.trim();
-    if (!trimmed) return { ok: false, error: 'Please paste an Instagram Reel URL.' };
+    if (!trimmed) return { ok: false, error: 'Please paste an Instagram Reel or Post URL.' };
 
     var parsed;
     try {
       parsed = new URL(trimmed);
     } catch (e) {
-      return { ok: false, error: 'Invalid URL. Example: https://www.instagram.com/reel/REEL_ID/' };
+      return { ok: false, error: 'Invalid URL. Paste https://www.instagram.com/reel/... or /p/...' };
     }
 
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return { ok: false, error: 'Only HTTPS/HTTP Instagram URLs are allowed.' };
+      return { ok: false, error: 'Only HTTPS/HTTP Instagram links are supported.' };
     }
 
     var host = parsed.hostname.toLowerCase();
@@ -87,19 +91,22 @@
     var segs = parsed.pathname.split('/').filter(Boolean);
     for (var i = 0; i < segs.length; i++) {
       var s = segs[i].toLowerCase();
-      if ((s === 'reel' || s === 'reels') && i + 1 < segs.length) {
-        var reelId = segs[i + 1].trim();
-        if (/^[A-Za-z0-9_-]{5,35}$/.test(reelId)) {
+      if ((s === 'reel' || s === 'reels' || s === 'p') && i + 1 < segs.length) {
+        var shortcode = segs[i + 1].trim();
+        if (/^[A-Za-z0-9_-]{4,40}$/.test(shortcode)) {
+          var type = s === 'p' ? 'post' : 'reel';
+          var prefix = type === 'reel' ? 'reel' : 'p';
           return {
             ok: true,
-            reelId: reelId,
-            canonicalUrl: 'https://www.instagram.com/reel/' + reelId + '/'
+            type: type,
+            shortcode: shortcode,
+            canonicalUrl: 'https://www.instagram.com/' + prefix + '/' + shortcode + '/'
           };
         }
       }
     }
 
-    return { ok: false, error: 'URL must be an Instagram Reel link containing /reel/REEL_ID/.' };
+    return { ok: false, error: 'Link must contain /reel/ID/ or /p/ID/.' };
   }
 
   function sanitizePlainText(val, fallback) {
@@ -109,61 +116,46 @@
 
   function todayIsoDate() {
     var d = new Date();
-    var m = String(d.getMonth() + 1).padStart(2, '0');
-    var day = String(d.getDate()).padStart(2, '0');
-    return d.getFullYear() + '-' + m + '-' + day;
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  function nextReelId() {
+  function nextItemId() {
     var maxNum = 0;
-    state.reels.forEach(function (r) {
-      var match = /^reel-(\d+)$/i.exec(String(r.id || ''));
-      if (match) {
-        maxNum = Math.max(maxNum, Number(match[1]));
-      }
+    state.items.forEach(function (item) {
+      var m = /^ig-(\d+)$/i.exec(String(item.id || ''));
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
     });
-    return 'reel-' + String(maxNum + 1).padStart(3, '0');
+    return 'ig-' + String(maxNum + 1).padStart(3, '0');
   }
 
-  function validateAndNormalizeReelsArray(arr) {
-    if (!Array.isArray(arr)) throw new Error('JSON root must be an array of reel objects.');
+  function validateAndNormalizeArray(arr) {
+    if (!Array.isArray(arr)) throw new Error('JSON must be an array.');
     var normalized = [];
-    var seenIds = new Set();
+    var seen = new Set();
 
-    arr.forEach(function (item, idx) {
-      if (!item || typeof item !== 'object') {
-        throw new Error('Item #' + (idx + 1) + ' must be an object.');
-      }
-      var parsedUrl = parseInstagramReelUrl(item.url);
-      if (!parsedUrl.ok) {
-        throw new Error('Item #' + (idx + 1) + ': ' + parsedUrl.error);
-      }
-      var id = sanitizePlainText(item.id, 'reel-' + String(idx + 1).padStart(3, '0'));
-      if (seenIds.has(id)) {
-        id = id + '-' + (idx + 1);
-      }
-      seenIds.add(id);
+    arr.forEach(function (entry, idx) {
+      if (!entry || typeof entry !== 'object') throw new Error('Item #' + (idx + 1) + ' must be an object.');
+      var parsedUrl = parseInstagramUrl(entry.url);
+      if (!parsedUrl.ok) throw new Error('Item #' + (idx + 1) + ': ' + parsedUrl.error);
 
-      var dateStr = sanitizePlainText(item.date, todayIsoDate());
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-        dateStr = todayIsoDate();
-      }
+      var id = sanitizePlainText(entry.id, 'ig-' + String(idx + 1).padStart(3, '0'));
+      if (seen.has(id)) id = id + '-' + (idx + 1);
+      seen.add(id);
 
       normalized.push({
         id: id,
         url: parsedUrl.canonicalUrl,
-        title: sanitizePlainText(item.title, 'Interior Design Update').slice(0, 140),
-        description: sanitizePlainText(item.description, 'Latest interior update from GP Interiors Pondy.').slice(0, 400),
-        date: dateStr,
-        featured: Boolean(item.featured),
-        published: item.published === undefined ? true : Boolean(item.published)
+        type: parsedUrl.type,
+        title: sanitizePlainText(entry.title, '').slice(0, 120),
+        date: sanitizePlainText(entry.date, todayIsoDate()),
+        published: entry.published === undefined ? true : Boolean(entry.published)
       });
     });
 
     return normalized;
   }
 
-  /* ---------------- DOM References ---------------- */
+  /* ---------------- Elements ---------------- */
   var authScreen = document.getElementById('admin-auth-screen');
   var dashScreen = document.getElementById('admin-dashboard-screen');
   var loginForm = document.getElementById('admin-login-form');
@@ -172,52 +164,43 @@
   var authAlert = document.getElementById('auth-alert');
   var authSubmitBtn = document.getElementById('auth-submit-btn');
 
-  var saveStatusPill = document.getElementById('save-status-pill');
-  var unsavedPill = document.getElementById('unsaved-pill');
-  var connectFileBtn = document.getElementById('connect-file-btn');
-  var saveFileBtn = document.getElementById('save-file-btn');
-  var downloadJsonBtn = document.getElementById('download-json-btn');
-  var copyJsonBtn = document.getElementById('copy-json-btn');
-  var optionalDraftToggle = document.getElementById('optional-draft-toggle');
-  var clearDraftBtn = document.getElementById('clear-draft-btn');
-  var logoutBtn = document.getElementById('logout-btn');
-
-  var statTotal = document.getElementById('stat-total');
-  var statPublished = document.getElementById('stat-published');
-  var statUnpublished = document.getElementById('stat-unpublished');
-  var statFeatured = document.getElementById('stat-featured');
-
   var formModeEyebrow = document.getElementById('form-mode-eyebrow');
-  var formModeTitle = document.getElementById('form-mode-title');
-  var resetFormBtn = document.getElementById('reset-form-btn');
+  var detectedTypePill = document.getElementById('detected-type-pill');
   var formAlert = document.getElementById('reel-form-alert');
   var editorForm = document.getElementById('reel-editor-form');
   var editingIdInput = document.getElementById('editing-reel-id');
   var urlInput = document.getElementById('reel-url-input');
   var urlHint = document.getElementById('url-validation-hint');
   var titleInput = document.getElementById('reel-title-input');
-  var descInput = document.getElementById('reel-desc-input');
-  var dateInput = document.getElementById('reel-date-input');
   var publishedInput = document.getElementById('reel-published-input');
   var publishedLabelText = document.getElementById('published-label-text');
-  var featuredInput = document.getElementById('reel-featured-input');
   var previewBtn = document.getElementById('preview-before-save-btn');
   var saveEntryBtn = document.getElementById('save-reel-entry-btn');
-
+  var resetFormBtn = document.getElementById('reset-form-btn');
   var previewStage = document.getElementById('pre-save-preview-stage');
-  var loadLiveEmbedBtn = document.getElementById('load-live-embed-preview-btn');
 
+  var saveStatusPill = document.getElementById('save-status-pill');
+  var unsavedPill = document.getElementById('unsaved-pill');
+  var connectFileBtn = document.getElementById('connect-file-btn');
+  var saveFileBtn = document.getElementById('save-file-btn');
+  var downloadJsonBtn = document.getElementById('download-json-btn');
+  var copyJsonBtn = document.getElementById('copy-json-btn');
+  var resetSourceBtn = document.getElementById('reset-source-btn');
+  var logoutBtn = document.getElementById('logout-btn');
+
+  var statTotal = document.getElementById('stat-total');
+  var statAllTab = document.getElementById('stat-all-tab');
+  var statReels = document.getElementById('stat-reels');
+  var statPosts = document.getElementById('stat-posts');
+  var adminFilterTabs = document.getElementById('admin-filter-tabs');
   var listEl = document.getElementById('admin-reels-list');
   var emptyEl = document.getElementById('admin-reels-empty');
-  var reloadSourceBtn = document.getElementById('reload-source-json-btn');
 
   var rawTextarea = document.getElementById('raw-json-textarea');
   var applyRawBtn = document.getElementById('apply-raw-json-btn');
   var rawAlert = document.getElementById('raw-json-alert');
-
   var newPasscodeInput = document.getElementById('new-passcode-input');
   var genHashBtn = document.getElementById('generate-hash-btn');
-  var genHashOut = document.getElementById('generated-hash-output');
 
   var deleteModal = document.getElementById('delete-confirm-modal');
   var deleteCopy = document.getElementById('delete-modal-copy');
@@ -231,12 +214,10 @@
     toastEl.textContent = msg;
     toastEl.className = 'admin-toast' + (isError ? ' admin-toast--error' : '');
     toastEl.hidden = false;
-    toastTimer = setTimeout(function () {
-      toastEl.hidden = true;
-    }, 3200);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 3200);
   }
 
-  /* ---------------- Auth Flow ---------------- */
+  /* ---------------- Auth ---------------- */
   togglePassBtn.addEventListener('click', function () {
     var show = passcodeInput.type === 'password';
     passcodeInput.type = show ? 'text' : 'password';
@@ -245,13 +226,8 @@
 
   async function verifyPasscodeAgainstJson(passcode) {
     var resp = await fetch(ACCESS_JSON_SRC + '?v=' + Date.now(), { cache: 'no-store' });
-    if (!resp.ok) {
-      throw new Error('Could not load admin-access.json configuration.');
-    }
+    if (!resp.ok) throw new Error('Could not load admin-access.json.');
     var cfg = await resp.json();
-    if (!cfg || !cfg.salt || !cfg.hash) {
-      throw new Error('Invalid admin-access.json structure.');
-    }
     var derivedHex = await derivePbkdf2Hex(passcode, cfg.salt, cfg.iterations || 100000);
     return constantTimeEqualHex(derivedHex, cfg.hash.toLowerCase());
   }
@@ -267,21 +243,20 @@
     authAlert.hidden = true;
 
     if (Date.now() < state.lockUntil) {
-      var secs = Math.ceil((state.lockUntil - Date.now()) / 1000);
-      authAlert.textContent = 'Too many attempts. Wait ' + secs + ' seconds before retrying.';
+      authAlert.textContent = 'Too many attempts. Try again shortly.';
       authAlert.hidden = false;
       return;
     }
 
     var pass = passcodeInput.value;
     if (!pass) {
-      authAlert.textContent = 'Please enter your admin passcode.';
+      authAlert.textContent = 'Please enter admin passcode.';
       authAlert.hidden = false;
       return;
     }
 
     authSubmitBtn.disabled = true;
-    authSubmitBtn.textContent = 'Verifying...';
+    authSubmitBtn.textContent = 'Checking...';
     try {
       var ok = await verifyPasscodeAgainstJson(pass);
       if (!ok) {
@@ -297,12 +272,11 @@
         return;
       }
 
-      state.failedAttempts = 0;
       sessionStorage.setItem(SESSION_AUTH_KEY, '1');
       passcodeInput.value = '';
       unlockDashboard();
     } catch (err) {
-      authAlert.textContent = err.message || 'Authentication error.';
+      authAlert.textContent = err.message || 'Authentication failed.';
       authAlert.hidden = false;
       authSubmitBtn.disabled = false;
       authSubmitBtn.textContent = 'Unlock Admin Panel';
@@ -317,76 +291,81 @@
     authSubmitBtn.textContent = 'Unlock Admin Panel';
   });
 
-  /* ---------------- JSON Loading & Saving ---------------- */
-  function syncDraftStorageIfEnabled() {
-    if (optionalDraftToggle.checked) {
-      try {
-        localStorage.setItem(OPTIONAL_DRAFT_STORAGE_KEY, JSON.stringify(state.reels, null, 2));
-        clearDraftBtn.hidden = false;
-      } catch (e) {}
-    }
+  /* ---------------- Browser Live Sync + Direct File Save ---------------- */
+  function syncUpdatesPageImmediately() {
+    try {
+      localStorage.setItem(
+        ADMIN_SYNC_KEY,
+        JSON.stringify({ baseHash: state.baseHash, items: state.items, ts: Date.now() })
+      );
+      if (syncChannel) syncChannel.postMessage({ items: state.items, ts: Date.now() });
+    } catch (e) {}
   }
 
-  function updatePersistenceIndicators() {
+  function updatePersistenceUi() {
     unsavedPill.hidden = !state.dirty;
-    saveFileBtn.disabled = !state.fileHandle;
+    resetSourceBtn.hidden = !state.dirty;
+    saveFileBtn.hidden = !state.fileHandle;
     if (state.fileHandle) {
-      saveStatusPill.textContent = 'Connected directly to: ' + state.fileHandle.name;
+      saveStatusPill.textContent = 'Auto-saving to: ' + state.fileHandle.name;
+    } else if (state.dirty) {
+      saveStatusPill.textContent = 'Published to browser preview';
+    } else {
+      saveStatusPill.textContent = 'Synced with data/reels.json';
     }
-  }
-
-  function syncUiFromState() {
-    var pubCount = 0;
-    var featCount = 0;
-    state.reels.forEach(function (r) {
-      if (r.published) pubCount += 1;
-      if (r.featured) featCount += 1;
-    });
-
-    statTotal.textContent = String(state.reels.length);
-    statPublished.textContent = String(pubCount);
-    statUnpublished.textContent = String(state.reels.length - pubCount);
-    statFeatured.textContent = String(featCount);
-
-    rawTextarea.value = JSON.stringify(state.reels, null, 2);
-    renderReelsList();
-    updatePersistenceIndicators();
-    syncDraftStorageIfEnabled();
   }
 
   async function writeToConnectedFile() {
     if (!state.fileHandle) return false;
     var writable = await state.fileHandle.createWritable();
-    await writable.write(JSON.stringify(state.reels, null, 2) + '\n');
+    await writable.write(JSON.stringify(state.items, null, 2) + '\n');
     await writable.close();
+    state.baseHash = simpleStringHash(JSON.stringify(state.items));
     state.dirty = false;
-    updatePersistenceIndicators();
-    showToast('Saved changes directly to ' + state.fileHandle.name + '!');
+    syncUpdatesPageImmediately();
+    updatePersistenceUi();
+    showToast('Saved straight into ' + state.fileHandle.name + '!');
     return true;
+  }
+
+  function syncAllUi() {
+    var reelsCount = state.items.filter(function (i) { return i.type === 'reel'; }).length;
+    var postsCount = state.items.filter(function (i) { return i.type === 'post'; }).length;
+
+    statTotal.textContent = String(state.items.length);
+    statAllTab.textContent = String(state.items.length);
+    statReels.textContent = String(reelsCount);
+    statPosts.textContent = String(postsCount);
+
+    rawTextarea.value = JSON.stringify(state.items, null, 2);
+    renderItemsList();
+    updatePersistenceUi();
+    syncUpdatesPageImmediately();
   }
 
   connectFileBtn.addEventListener('click', async function () {
     if (!window.showOpenFilePicker) {
-      showToast('Direct file access requires Chrome/Edge on desktop. Use Download reels.json instead.', true);
+      showToast('Use Chrome/Edge desktop for direct file auto-save, or click Download reels.json.', true);
       return;
     }
     try {
       var handles = await window.showOpenFilePicker({
-        types: [{ description: 'JSON files', accept: { 'application/json': ['.json'] } }],
+        types: [{ description: 'JSON file', accept: { 'application/json': ['.json'] } }],
         multiple: false
       });
       if (!handles || !handles[0]) return;
       state.fileHandle = handles[0];
-      var file = await state.fileHandle.getFile();
-      var text = await file.text();
-      state.reels = validateAndNormalizeReelsArray(JSON.parse(text));
-      state.dirty = false;
-      syncUiFromState();
-      showToast('Connected directly to ' + state.fileHandle.name + '.');
-    } catch (err) {
-      if (err && err.name !== 'AbortError') {
-        showToast(err.message || 'Could not open selected JSON file.', true);
+      if (state.dirty) {
+        await writeToConnectedFile();
+      } else {
+        var f = await state.fileHandle.getFile();
+        state.items = validateAndNormalizeArray(JSON.parse(await f.text()));
+        state.baseHash = simpleStringHash(JSON.stringify(state.items));
+        syncAllUi();
+        showToast('Connected directly to ' + state.fileHandle.name + '.');
       }
+    } catch (err) {
+      if (err && err.name !== 'AbortError') showToast(err.message || 'Could not open file.', true);
     }
   });
 
@@ -394,12 +373,12 @@
     try {
       await writeToConnectedFile();
     } catch (err) {
-      showToast(err.message || 'Failed writing file.', true);
+      showToast(err.message || 'Save failed.', true);
     }
   });
 
   downloadJsonBtn.addEventListener('click', function () {
-    var jsonStr = JSON.stringify(state.reels, null, 2) + '\n';
+    var jsonStr = JSON.stringify(state.items, null, 2) + '\n';
     var blob = new Blob([jsonStr], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -409,52 +388,31 @@
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    state.dirty = false;
-    updatePersistenceIndicators();
-    showToast('Downloaded reels.json — upload it to data/reels.json to go live.');
+    showToast('Downloaded reels.json — replace data/reels.json to apply globally.');
   });
 
   copyJsonBtn.addEventListener('click', async function () {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(state.reels, null, 2));
-      showToast('Copied formatted reels.json to clipboard.');
+      await navigator.clipboard.writeText(JSON.stringify(state.items, null, 2));
+      showToast('Copied JSON to clipboard.');
     } catch (e) {
       rawTextarea.select();
-      showToast('Selected raw JSON box — press Ctrl+C to copy.');
+      showToast('Selected JSON box — press Ctrl+C.');
     }
   });
 
-  optionalDraftToggle.addEventListener('change', function () {
-    if (optionalDraftToggle.checked) {
-      syncDraftStorageIfEnabled();
-      showToast('Browser draft preview enabled for /updates in this browser.');
-    } else {
-      localStorage.removeItem(OPTIONAL_DRAFT_STORAGE_KEY);
-      clearDraftBtn.hidden = true;
-      showToast('Browser draft preview disabled — /updates reads live data/reels.json.');
-    }
+  resetSourceBtn.addEventListener('click', function () {
+    localStorage.removeItem(ADMIN_SYNC_KEY);
+    initDashboardData();
+    showToast('Restored from data/reels.json.');
   });
 
-  clearDraftBtn.addEventListener('click', function () {
-    localStorage.removeItem(OPTIONAL_DRAFT_STORAGE_KEY);
-    optionalDraftToggle.checked = false;
-    clearDraftBtn.hidden = true;
-    showToast('Cleared browser preview draft.');
-  });
-
-  /* ---------------- Editor & Pre-Save Preview ---------------- */
+  /* ---------------- Quick Form & Preview ---------------- */
   function loadInstagramEmbedScriptOnce(cb) {
-    if (window.instgrm && window.instgrm.Embeds && typeof window.instgrm.Embeds.process === 'function') {
-      cb(true);
-      return;
-    }
-    var existing = document.getElementById('gp-admin-ig-embed-js');
-    if (existing) {
-      existing.addEventListener('load', function () { cb(Boolean(window.instgrm)); }, { once: true });
-      existing.addEventListener('error', function () { cb(false); }, { once: true });
-      return;
-    }
-    var s = document.createElement('script');
+    if (window.instgrm && window.instgrm.Embeds) { cb(true); return; }
+    var s = document.getElementById('gp-admin-ig-embed-js');
+    if (s) { s.addEventListener('load', function () { cb(true); }, { once: true }); return; }
+    s = document.createElement('script');
     s.id = 'gp-admin-ig-embed-js';
     s.async = true;
     s.src = 'https://www.instagram.com/embed.js';
@@ -463,267 +421,195 @@
     document.body.appendChild(s);
   }
 
-  function renderPreSavePreview({ mountLiveEmbed = false } = {}) {
-    var parsed = parseInstagramReelUrl(urlInput.value);
-    var title = sanitizePlainText(titleInput.value, 'Interior Design Update');
-    var desc = sanitizePlainText(descInput.value, 'Latest interior update from GP Interiors Pondy.');
-    var dateVal = dateInput.value || todayIsoDate();
-    var isFeat = featuredInput.checked;
-    var isPub = publishedInput.checked;
-
-    previewStage.textContent = '';
-
-    if (!parsed.ok) {
-      loadLiveEmbedBtn.disabled = true;
-      state.previewModalUrl = '';
-      var placeholder = document.createElement('div');
-      placeholder.className = 'preview-placeholder';
-      var p = document.createElement('p');
-      p.textContent = parsed.error || 'Enter a valid Instagram Reel URL to preview.';
-      placeholder.appendChild(p);
-      previewStage.appendChild(placeholder);
-      return;
-    }
-
-    state.previewModalUrl = parsed.canonicalUrl;
-    loadLiveEmbedBtn.disabled = false;
-
-    var card = document.createElement('div');
-    card.className = 'preview-card-mock';
-
-    var badges = document.createElement('div');
-    badges.className = 'row-badges';
-
-    var pubBadge = document.createElement('span');
-    pubBadge.className = 'badge-pill ' + (isPub ? 'badge-pill--pub' : 'badge-pill--draft');
-    pubBadge.textContent = isPub ? 'Published' : 'Unpublished Draft';
-    badges.appendChild(pubBadge);
-
-    if (isFeat) {
-      var featBadge = document.createElement('span');
-      featBadge.className = 'badge-pill badge-pill--featured';
-      featBadge.textContent = 'Featured';
-      badges.appendChild(featBadge);
-    }
-
-    var dateBadge = document.createElement('span');
-    dateBadge.className = 'field-hint';
-    dateBadge.textContent = dateVal;
-    badges.appendChild(dateBadge);
-
-    var h = document.createElement('h3');
-    h.className = 'row-title';
-    h.textContent = title;
-
-    var d = document.createElement('p');
-    d.className = 'row-desc';
-    d.textContent = desc;
-
-    var embedBox = document.createElement('div');
-    embedBox.className = 'preview-embed-box';
-
-    if (mountLiveEmbed) {
-      var bq = document.createElement('blockquote');
-      bq.className = 'instagram-media';
-      bq.setAttribute('data-instgrm-permalink', parsed.canonicalUrl + '?utm_source=ig_embed');
-      bq.setAttribute('data-instgrm-version', '14');
-      var link = document.createElement('a');
-      link.href = parsed.canonicalUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = 'View on Instagram (' + parsed.reelId + ')';
-      bq.appendChild(link);
-      embedBox.appendChild(bq);
-
-      loadInstagramEmbedScriptOnce(function (ok) {
-        if (ok && window.instgrm && window.instgrm.Embeds) {
-          window.instgrm.Embeds.process(embedBox);
-        }
-      });
-    } else {
-      var summary = document.createElement('p');
-      summary.className = 'row-desc';
-      summary.textContent = 'Validated Reel ID: ' + parsed.reelId;
-      var ext = document.createElement('a');
-      ext.href = parsed.canonicalUrl;
-      ext.target = '_blank';
-      ext.rel = 'noopener noreferrer';
-      ext.className = 'row-url';
-      ext.textContent = parsed.canonicalUrl + ' \u2197';
-      embedBox.appendChild(summary);
-      embedBox.appendChild(ext);
-    }
-
-    card.appendChild(badges);
-    card.appendChild(h);
-    card.appendChild(d);
-    card.appendChild(embedBox);
-    previewStage.appendChild(card);
-  }
-
-  function resetEditorForm() {
-    editingIdInput.value = '';
-    editorForm.reset();
-    dateInput.value = todayIsoDate();
-    publishedInput.checked = true;
-    publishedLabelText.textContent = 'Published';
-    featuredInput.checked = false;
-    formModeEyebrow.textContent = 'NEW ENTRY';
-    formModeTitle.textContent = 'Add Instagram Reel';
-    saveEntryBtn.textContent = 'Add Reel to JSON';
-    resetFormBtn.hidden = true;
-    formAlert.hidden = true;
-    urlHint.className = 'field-hint';
-    urlHint.textContent = 'Only valid Instagram Reel URLs (https://www.instagram.com/reel/...) are accepted.';
-    renderPreSavePreview();
-  }
-
   urlInput.addEventListener('input', function () {
     var val = urlInput.value.trim();
     if (!val) {
+      detectedTypePill.className = 'badge-pill badge-pill--neutral';
+      detectedTypePill.textContent = 'Waiting for URL';
       urlHint.className = 'field-hint';
-      urlHint.textContent = 'Paste an Instagram Reel URL.';
-      renderPreSavePreview();
+      urlHint.textContent = 'Supports both Reels (/reel/ID/) and Posts (/p/ID/).';
       return;
     }
-    var parsed = parseInstagramReelUrl(val);
+    var parsed = parseInstagramUrl(val);
     if (parsed.ok) {
+      detectedTypePill.className = 'badge-pill ' + (parsed.type === 'reel' ? 'badge-pill--reel' : 'badge-pill--post');
+      detectedTypePill.textContent = (parsed.type === 'reel' ? 'Detected: Reel' : 'Detected: Post') + ' • ' + parsed.shortcode;
       urlHint.className = 'field-hint field-hint--ok';
-      urlHint.textContent = 'Valid Instagram Reel detected (ID: ' + parsed.reelId + ').';
+      urlHint.textContent = 'Valid Instagram ' + parsed.type.toUpperCase() + ' ready to publish.';
     } else {
+      detectedTypePill.className = 'badge-pill badge-pill--neutral';
+      detectedTypePill.textContent = 'Invalid URL';
       urlHint.className = 'field-hint field-hint--err';
       urlHint.textContent = parsed.error;
     }
-    renderPreSavePreview();
   });
 
-  [titleInput, descInput, dateInput, publishedInput, featuredInput].forEach(function (el) {
-    el.addEventListener('input', function () { renderPreSavePreview(); });
-    el.addEventListener('change', function () {
-      publishedLabelText.textContent = publishedInput.checked ? 'Published' : 'Unpublished';
-      renderPreSavePreview();
-    });
+  publishedInput.addEventListener('change', function () {
+    publishedLabelText.textContent = publishedInput.checked
+      ? 'Published (Visible on Updates page)'
+      : 'Unpublished Draft (Hidden from Updates page)';
   });
 
   previewBtn.addEventListener('click', function () {
-    renderPreSavePreview({ mountLiveEmbed: false });
+    var parsed = parseInstagramUrl(urlInput.value);
+    if (!parsed.ok) {
+      formAlert.textContent = parsed.error;
+      formAlert.hidden = false;
+      return;
+    }
+    formAlert.hidden = true;
+    previewStage.hidden = false;
+    previewStage.textContent = '';
+
+    var label = document.createElement('div');
+    label.className = 'row-badges';
+    var pill = document.createElement('span');
+    pill.className = 'badge-pill ' + (parsed.type === 'reel' ? 'badge-pill--reel' : 'badge-pill--post');
+    pill.textContent = parsed.type.toUpperCase() + ' Preview';
+    var urlTxt = document.createElement('span');
+    urlTxt.className = 'field-hint';
+    urlTxt.textContent = parsed.canonicalUrl;
+    label.appendChild(pill);
+    label.appendChild(urlTxt);
+
+    var bq = document.createElement('blockquote');
+    bq.className = 'instagram-media';
+    bq.setAttribute('data-instgrm-permalink', parsed.canonicalUrl + '?utm_source=ig_embed');
+    bq.setAttribute('data-instgrm-version', '14');
+    var a = document.createElement('a');
+    a.href = parsed.canonicalUrl;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = 'Open on Instagram (' + parsed.shortcode + ')';
+    bq.appendChild(a);
+
+    previewStage.appendChild(label);
+    previewStage.appendChild(bq);
+
+    loadInstagramEmbedScriptOnce(function (ok) {
+      if (ok && window.instgrm && window.instgrm.Embeds) {
+        window.instgrm.Embeds.process(previewStage);
+      }
+    });
   });
 
-  loadLiveEmbedBtn.addEventListener('click', function () {
-    renderPreSavePreview({ mountLiveEmbed: true });
-  });
+  function resetForm() {
+    editingIdInput.value = '';
+    editorForm.reset();
+    publishedInput.checked = true;
+    publishedLabelText.textContent = 'Published (Visible on Updates page)';
+    formModeEyebrow.textContent = '1-STEP PUBLISH';
+    saveEntryBtn.textContent = 'Save & Publish';
+    resetFormBtn.hidden = true;
+    previewStage.hidden = true;
+    previewStage.textContent = '';
+    formAlert.hidden = true;
+    urlInput.dispatchEvent(new Event('input'));
+  }
 
-  resetFormBtn.addEventListener('click', resetEditorForm);
+  resetFormBtn.addEventListener('click', resetForm);
 
   editorForm.addEventListener('submit', async function (e) {
     e.preventDefault();
     formAlert.hidden = true;
 
-    var parsedUrl = parseInstagramReelUrl(urlInput.value);
-    if (!parsedUrl.ok) {
-      formAlert.textContent = parsedUrl.error;
+    var parsed = parseInstagramUrl(urlInput.value);
+    if (!parsed.ok) {
+      formAlert.textContent = parsed.error;
       formAlert.hidden = false;
       return;
     }
 
-    var title = sanitizePlainText(titleInput.value, '');
-    if (!title) {
-      formAlert.textContent = 'Please enter a Reel title.';
-      formAlert.hidden = false;
-      return;
-    }
-
-    var description = sanitizePlainText(descInput.value, 'Latest interior update from GP Interiors Pondy.');
-    var dateVal = dateInput.value || todayIsoDate();
-    var isFeatured = featuredInput.checked;
-    var isPublished = publishedInput.checked;
     var editingId = editingIdInput.value;
-
-    // Ensure at most one featured spotlight reel cleanly
-    if (isFeatured) {
-      state.reels.forEach(function (r) {
-        if (r.id !== editingId) r.featured = false;
-      });
-    }
+    var title = sanitizePlainText(titleInput.value, '');
+    var isPublished = publishedInput.checked;
 
     if (editingId) {
-      var target = state.reels.find(function (r) { return r.id === editingId; });
+      var target = state.items.find(function (i) { return i.id === editingId; });
       if (target) {
-        target.url = parsedUrl.canonicalUrl;
+        target.url = parsed.canonicalUrl;
+        target.type = parsed.type;
         target.title = title;
-        target.description = description;
-        target.date = dateVal;
-        target.featured = isFeatured;
         target.published = isPublished;
       }
-      showToast('Updated "' + title + '".');
+      showToast('Updated item and synced to Updates page!');
     } else {
-      state.reels.unshift({
-        id: nextReelId(),
-        url: parsedUrl.canonicalUrl,
+      // Preserve exact upload order (appends at end: #1, #2, #3...)
+      state.items.push({
+        id: nextItemId(),
+        url: parsed.canonicalUrl,
+        type: parsed.type,
         title: title,
-        description: description,
-        date: dateVal,
-        featured: isFeatured,
+        date: todayIsoDate(),
         published: isPublished
       });
-      showToast('Added "' + title + '" to JSON list.');
+      showToast('Saved & published ' + parsed.type.toUpperCase() + ' #' + state.items.length + '!');
     }
 
     state.dirty = true;
-    resetEditorForm();
-    syncUiFromState();
+    resetForm();
+    syncAllUi();
 
     if (state.fileHandle) {
-      try {
-        await writeToConnectedFile();
-      } catch (err) {
-        showToast('Updated list in editor — click Download reels.json if file save failed.', true);
-      }
+      try { await writeToConnectedFile(); } catch (err) {}
     }
   });
 
-  /* ---------------- Manage & Reorder Reels List ---------------- */
-  async function commitListMutation(toastMessage) {
+  /* ---------------- Manage List & Upload Order ---------------- */
+  async function commitMutation(toastText) {
     state.dirty = true;
-    syncUiFromState();
+    syncAllUi();
     if (state.fileHandle) {
-      try {
-        await writeToConnectedFile();
-        return;
-      } catch (e) {}
+      try { await writeToConnectedFile(); return; } catch (e) {}
     }
-    if (toastMessage) showToast(toastMessage);
+    if (toastText) showToast(toastText);
   }
 
-  function moveReel(id, delta) {
-    var idx = state.reels.findIndex(function (r) { return r.id === id; });
+  function moveItem(id, delta) {
+    var idx = state.items.findIndex(function (i) { return i.id === id; });
     if (idx === -1) return;
     var nextIdx = idx + delta;
-    if (nextIdx < 0 || nextIdx >= state.reels.length) return;
-    var item = state.reels.splice(idx, 1)[0];
-    state.reels.splice(nextIdx, 0, item);
-    commitListMutation('Reordered Reel #' + (nextIdx + 1) + '.');
+    if (nextIdx < 0 || nextIdx >= state.items.length) return;
+    var moved = state.items.splice(idx, 1)[0];
+    state.items.splice(nextIdx, 0, moved);
+    commitMutation('Updated upload order (#' + (nextIdx + 1) + ').');
   }
 
-  function renderReelsList() {
+  adminFilterTabs.addEventListener('click', function (e) {
+    var btn = e.target.closest('.filter-pill');
+    if (!btn) return;
+    state.adminFilter = btn.getAttribute('data-filter') || 'all';
+    adminFilterTabs.querySelectorAll('.filter-pill').forEach(function (el) {
+      el.classList.toggle('is-active', el === btn);
+    });
+    renderItemsList();
+  });
+
+  function renderItemsList() {
     listEl.textContent = '';
-    if (state.reels.length === 0) {
+
+    var visibleItems = state.items.filter(function (i) {
+      if (state.adminFilter === 'reel') return i.type === 'reel';
+      if (state.adminFilter === 'post') return i.type === 'post';
+      return true;
+    });
+
+    if (visibleItems.length === 0) {
       emptyEl.hidden = false;
       return;
     }
     emptyEl.hidden = true;
 
-    state.reels.forEach(function (reel, idx) {
+    visibleItems.forEach(function (item) {
+      var globalIndex = state.items.indexOf(item);
       var row = document.createElement('article');
       row.className = 'reel-admin-row';
       row.setAttribute('draggable', 'true');
-      row.dataset.id = reel.id;
 
       row.addEventListener('dragstart', function (e) {
-        state.dragSourceId = reel.id;
+        state.dragSourceId = item.id;
         row.classList.add('is-dragging');
-        if (e.dataTransfer) e.dataTransfer.setData('text/plain', reel.id);
+        if (e.dataTransfer) e.dataTransfer.setData('text/plain', item.id);
       });
       row.addEventListener('dragend', function () {
         state.dragSourceId = null;
@@ -733,128 +619,92 @@
       });
       row.addEventListener('dragover', function (e) {
         e.preventDefault();
-        if (state.dragSourceId && state.dragSourceId !== reel.id) row.classList.add('is-drag-over');
+        if (state.dragSourceId && state.dragSourceId !== item.id) row.classList.add('is-drag-over');
       });
-      row.addEventListener('dragleave', function () {
-        row.classList.remove('is-drag-over');
-      });
+      row.addEventListener('dragleave', function () { row.classList.remove('is-drag-over'); });
       row.addEventListener('drop', function (e) {
         e.preventDefault();
         row.classList.remove('is-drag-over');
-        if (!state.dragSourceId || state.dragSourceId === reel.id) return;
-        var fromIdx = state.reels.findIndex(function (r) { return r.id === state.dragSourceId; });
-        var toIdx = state.reels.findIndex(function (r) { return r.id === reel.id; });
+        if (!state.dragSourceId || state.dragSourceId === item.id) return;
+        var fromIdx = state.items.findIndex(function (x) { return x.id === state.dragSourceId; });
+        var toIdx = state.items.findIndex(function (x) { return x.id === item.id; });
         if (fromIdx === -1 || toIdx === -1) return;
-        var moved = state.reels.splice(fromIdx, 1)[0];
-        state.reels.splice(toIdx, 0, moved);
-        commitListMutation('Updated Reel display order.');
+        var moved = state.items.splice(fromIdx, 1)[0];
+        state.items.splice(toIdx, 0, moved);
+        commitMutation('Reordered item #' + (toIdx + 1) + '.');
       });
 
-      // Order + Drag Col
       var orderCol = document.createElement('div');
       orderCol.className = 'row-order-col';
       var grip = document.createElement('span');
       grip.className = 'drag-grip';
       grip.textContent = '::';
-      grip.title = 'Drag to reorder';
       var num = document.createElement('span');
       num.className = 'order-num';
-      num.textContent = '#' + (idx + 1);
+      num.textContent = '#' + (globalIndex + 1);
       var movePair = document.createElement('div');
       movePair.className = 'move-pair';
-
-      var upBtn = document.createElement('button');
-      upBtn.type = 'button';
-      upBtn.className = 'mini-btn';
-      upBtn.textContent = '▲';
-      upBtn.disabled = idx === 0;
-      upBtn.setAttribute('aria-label', 'Move ' + reel.title + ' up');
-      upBtn.addEventListener('click', function () { moveReel(reel.id, -1); });
-
-      var downBtn = document.createElement('button');
-      downBtn.type = 'button';
-      downBtn.className = 'mini-btn';
-      downBtn.textContent = '▼';
-      downBtn.disabled = idx === state.reels.length - 1;
-      downBtn.setAttribute('aria-label', 'Move ' + reel.title + ' down');
-      downBtn.addEventListener('click', function () { moveReel(reel.id, 1); });
-
-      movePair.appendChild(upBtn);
-      movePair.appendChild(downBtn);
+      var up = document.createElement('button');
+      up.type = 'button';
+      up.className = 'mini-btn';
+      up.textContent = '▲';
+      up.disabled = globalIndex === 0;
+      up.setAttribute('aria-label', 'Move item ' + (globalIndex + 1) + ' up');
+      up.addEventListener('click', function () { moveItem(item.id, -1); });
+      var down = document.createElement('button');
+      down.type = 'button';
+      down.className = 'mini-btn';
+      down.textContent = '▼';
+      down.disabled = globalIndex === state.items.length - 1;
+      down.setAttribute('aria-label', 'Move item ' + (globalIndex + 1) + ' down');
+      down.addEventListener('click', function () { moveItem(item.id, 1); });
+      movePair.appendChild(up);
+      movePair.appendChild(down);
       orderCol.appendChild(grip);
       orderCol.appendChild(num);
       orderCol.appendChild(movePair);
 
-      // Main Details Col
       var mainCol = document.createElement('div');
       mainCol.className = 'row-main-col';
-
       var badges = document.createElement('div');
       badges.className = 'row-badges';
-
-      var idTag = document.createElement('code');
-      idTag.textContent = reel.id;
-      badges.appendChild(idTag);
-
+      var typePill = document.createElement('span');
+      typePill.className = 'badge-pill ' + (item.type === 'reel' ? 'badge-pill--reel' : 'badge-pill--post');
+      typePill.textContent = item.type === 'reel' ? 'Reel' : 'Post';
       var pubPill = document.createElement('span');
-      pubPill.className = 'badge-pill ' + (reel.published ? 'badge-pill--pub' : 'badge-pill--draft');
-      pubPill.textContent = reel.published ? 'Published' : 'Unpublished';
+      pubPill.className = 'badge-pill ' + (item.published ? 'badge-pill--pub' : 'badge-pill--draft');
+      pubPill.textContent = item.published ? 'Published' : 'Hidden';
+      badges.appendChild(typePill);
       badges.appendChild(pubPill);
 
-      if (reel.featured) {
-        var featPill = document.createElement('span');
-        featPill.className = 'badge-pill badge-pill--featured';
-        featPill.textContent = 'Featured';
-        badges.appendChild(featPill);
+      if (item.title) {
+        var t = document.createElement('h3');
+        t.className = 'row-title';
+        t.textContent = item.title;
+        mainCol.appendChild(badges);
+        mainCol.appendChild(t);
+      } else {
+        mainCol.appendChild(badges);
       }
 
-      var dateSpan = document.createElement('span');
-      dateSpan.className = 'field-hint';
-      dateSpan.textContent = reel.date;
-      badges.appendChild(dateSpan);
+      var link = document.createElement('a');
+      link.className = 'row-url';
+      link.href = item.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = item.url;
+      mainCol.appendChild(link);
 
-      var titleH = document.createElement('h3');
-      titleH.className = 'row-title';
-      titleH.textContent = reel.title;
-
-      var descP = document.createElement('p');
-      descP.className = 'row-desc';
-      descP.textContent = reel.description;
-
-      var urlLink = document.createElement('a');
-      urlLink.className = 'row-url';
-      urlLink.href = reel.url;
-      urlLink.target = '_blank';
-      urlLink.rel = 'noopener noreferrer';
-      urlLink.textContent = reel.url;
-
-      mainCol.appendChild(badges);
-      mainCol.appendChild(titleH);
-      mainCol.appendChild(descP);
-      mainCol.appendChild(urlLink);
-
-      // Controls Col
       var controlsCol = document.createElement('div');
       controlsCol.className = 'row-controls-col';
 
       var pubBtn = document.createElement('button');
       pubBtn.type = 'button';
       pubBtn.className = 'btn-outline';
-      pubBtn.textContent = reel.published ? 'Unpublish' : 'Publish';
+      pubBtn.textContent = item.published ? 'Hide' : 'Publish';
       pubBtn.addEventListener('click', function () {
-        reel.published = !reel.published;
-        commitListMutation(reel.published ? 'Published Reel.' : 'Moved Reel to Unpublished draft.');
-      });
-
-      var featBtn = document.createElement('button');
-      featBtn.type = 'button';
-      featBtn.className = reel.featured ? 'btn-dark' : 'btn-outline';
-      featBtn.textContent = reel.featured ? '★ Featured' : '☆ Feature';
-      featBtn.addEventListener('click', function () {
-        var next = !reel.featured;
-        state.reels.forEach(function (r) { r.featured = false; });
-        reel.featured = next;
-        commitListMutation(next ? 'Marked as Featured Reel.' : 'Removed Featured mark.');
+        item.published = !item.published;
+        commitMutation(item.published ? 'Published to Updates.' : 'Hidden from Updates.');
       });
 
       var editBtn = document.createElement('button');
@@ -862,17 +712,15 @@
       editBtn.className = 'btn-outline';
       editBtn.textContent = 'Edit';
       editBtn.addEventListener('click', function () {
-        editingIdInput.value = reel.id;
-        urlInput.value = reel.url;
-        titleInput.value = reel.title;
-        descInput.value = reel.description;
-        dateInput.value = reel.date || todayIsoDate();
-        publishedInput.checked = Boolean(reel.published);
-        publishedLabelText.textContent = reel.published ? 'Published' : 'Unpublished';
-        featuredInput.checked = Boolean(reel.featured);
-        formModeEyebrow.textContent = 'EDITING ' + reel.id.toUpperCase();
-        formModeTitle.textContent = 'Edit Reel Details';
-        saveEntryBtn.textContent = 'Save Changes to Entry';
+        editingIdInput.value = item.id;
+        urlInput.value = item.url;
+        titleInput.value = item.title || '';
+        publishedInput.checked = Boolean(item.published);
+        publishedLabelText.textContent = item.published
+          ? 'Published (Visible on Updates page)'
+          : 'Unpublished Draft (Hidden from Updates page)';
+        formModeEyebrow.textContent = 'EDITING #' + (globalIndex + 1);
+        saveEntryBtn.textContent = 'Update & Save';
         resetFormBtn.hidden = false;
         urlInput.dispatchEvent(new Event('input'));
         editorForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -883,13 +731,12 @@
       delBtn.className = 'btn-danger';
       delBtn.textContent = 'Delete';
       delBtn.addEventListener('click', function () {
-        state.pendingDeleteId = reel.id;
-        deleteCopy.textContent = 'Delete "' + reel.title + '" (' + reel.id + ')?';
+        state.pendingDeleteId = item.id;
+        deleteCopy.textContent = 'Delete ' + item.type.toUpperCase() + ' #' + (globalIndex + 1) + ' (' + item.url + ')?';
         deleteModal.hidden = false;
       });
 
       controlsCol.appendChild(pubBtn);
-      controlsCol.appendChild(featBtn);
       controlsCol.appendChild(editBtn);
       controlsCol.appendChild(delBtn);
 
@@ -910,18 +757,16 @@
     state.pendingDeleteId = null;
     deleteModal.hidden = true;
     if (!targetId) return;
-    state.reels = state.reels.filter(function (r) { return r.id !== targetId; });
-    if (editingIdInput.value === targetId) resetEditorForm();
-    commitListMutation('Deleted Reel from JSON list.');
+    state.items = state.items.filter(function (i) { return i.id !== targetId; });
+    if (editingIdInput.value === targetId) resetForm();
+    commitMutation('Deleted item.');
   });
 
-  /* ---------------- Raw JSON Apply & Passcode Hash Generator ---------------- */
   applyRawBtn.addEventListener('click', function () {
     rawAlert.hidden = true;
     try {
-      var parsed = JSON.parse(rawTextarea.value);
-      state.reels = validateAndNormalizeReelsArray(parsed);
-      commitListMutation('Applied validated raw JSON changes.');
+      state.items = validateAndNormalizeArray(JSON.parse(rawTextarea.value));
+      commitMutation('Applied raw JSON edits.');
     } catch (err) {
       rawAlert.textContent = err.message || 'Invalid JSON array.';
       rawAlert.hidden = false;
@@ -931,23 +776,15 @@
   genHashBtn.addEventListener('click', async function () {
     var rawPass = newPasscodeInput.value;
     if (!rawPass || rawPass.length < 8) {
-      showToast('Enter at least 8 characters for a new admin passcode.', true);
+      showToast('Enter at least 8 characters.', true);
       return;
     }
     var saltBytes = window.crypto.getRandomValues(new Uint8Array(16));
     var saltHex = bytesToHex(saltBytes.buffer);
     var hashHex = await derivePbkdf2Hex(rawPass, saltHex, 100000);
-    var cfgText = JSON.stringify({
-      algorithm: 'PBKDF2-SHA256',
-      iterations: 100000,
-      salt: saltHex,
-      hash: hashHex
-    }, null, 2) + '\n';
+    var cfg = JSON.stringify({ algorithm: 'PBKDF2-SHA256', iterations: 100000, salt: saltHex, hash: hashHex }, null, 2) + '\n';
 
-    genHashOut.value = cfgText;
-    genHashOut.hidden = false;
-
-    var blob = new Blob([cfgText], { type: 'application/json' });
+    var blob = new Blob([cfg], { type: 'application/json' });
     var u = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = u;
@@ -957,48 +794,35 @@
     a.remove();
     URL.revokeObjectURL(u);
     newPasscodeInput.value = '';
-    showToast('Downloaded updated admin-access.json — upload to admin/ folder.');
+    showToast('Downloaded admin-access.json — upload into admin/ folder.');
   });
 
-  async function loadInitialJsonFromRepo() {
+  async function initDashboardData() {
+    var repoJson = null;
     try {
       var r = await fetch(REELS_JSON_SRC + '?v=' + Date.now(), { cache: 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      var json = await r.json();
-      state.reels = validateAndNormalizeReelsArray(json);
-      state.dirty = false;
-      saveStatusPill.textContent = 'Loaded from data/reels.json';
-    } catch (err) {
-      state.reels = [];
-      saveStatusPill.textContent = 'Could not fetch data/reels.json — connect file manually';
-      showToast('Serve via HTTP or click "Connect data/reels.json" to load file.', true);
-    }
-    syncUiFromState();
-  }
+      if (r.ok) repoJson = await r.json();
+    } catch (e) {}
 
-  reloadSourceBtn.addEventListener('click', loadInitialJsonFromRepo);
+    var repoHash = repoJson ? simpleStringHash(JSON.stringify(repoJson)) : null;
+    state.baseHash = repoHash;
 
-  async function initDashboardData() {
-    dateInput.value = todayIsoDate();
-    var hasDraft = Boolean(localStorage.getItem(OPTIONAL_DRAFT_STORAGE_KEY));
-    optionalDraftToggle.checked = hasDraft;
-    clearDraftBtn.hidden = !hasDraft;
+    try {
+      var saved = localStorage.getItem(ADMIN_SYNC_KEY);
+      if (saved) {
+        var obj = JSON.parse(saved);
+        if (obj && Array.isArray(obj.items) && (!repoHash || obj.baseHash === repoHash)) {
+          state.items = validateAndNormalizeArray(obj.items);
+          state.dirty = JSON.stringify(state.items) !== JSON.stringify(repoJson ? validateAndNormalizeArray(repoJson) : []);
+          syncAllUi();
+          return;
+        }
+      }
+    } catch (e) {}
 
-    if (hasDraft) {
-      try {
-        state.reels = validateAndNormalizeReelsArray(
-          JSON.parse(localStorage.getItem(OPTIONAL_DRAFT_STORAGE_KEY))
-        );
-        state.dirty = true;
-        saveStatusPill.textContent = 'Loaded from optional local browser preview';
-        syncUiFromState();
-        resetEditorForm();
-        return;
-      } catch (e) {}
-    }
-
-    await loadInitialJsonFromRepo();
-    resetEditorForm();
+    state.items = repoJson ? validateAndNormalizeArray(repoJson) : [];
+    state.dirty = false;
+    syncAllUi();
   }
 
   if (sessionStorage.getItem(SESSION_AUTH_KEY) === '1') {

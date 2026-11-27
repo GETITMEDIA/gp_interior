@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Reels JSON Admin | GP Interiors Pondy</title>
+  <title>Instagram Updates Admin | GP Interiors Pondy</title>
   <link rel="shortcut icon" href="../images/fav_icon.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,8 +18,8 @@
       <div class="auth-brand">
         <img src="../images/GP LOGO update.png" alt="GP Interiors Logo" class="auth-logo" />
         <span class="eyebrow">GP INTERIORS PONDY</span>
-        <h1 id="auth-heading" class="auth-title">Reels JSON Admin</h1>
-        <p class="auth-subtitle">Authenticate with your admin passcode to manage <code>data/reels.json</code>, preview Instagram Reels, and publish to Updates.</p>
+        <h1 id="auth-heading" class="auth-title">Updates Admin Login</h1>
+        <p class="auth-subtitle">Sign in to paste Instagram Reel &amp; Post URLs and publish directly to your Updates page.</p>
       </div>
 
       <div id="auth-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
@@ -43,10 +43,6 @@
         <button type="submit" id="auth-submit-btn" class="btn-primary btn-block">Unlock Admin Panel</button>
       </form>
 
-      <div class="auth-security-note">
-        <strong>Production Tip:</strong> Passcode verification uses Web Crypto PBKDF2-SHA256 against <code>admin-access.json</code>. Enable Hostinger / Apache Directory Password (see <code>.htaccess.example</code>) for server-level protection.
-      </div>
-
       <div class="auth-footer">
         <a href="../update.html" class="back-link">&larr; Back to Updates Page</a>
       </div>
@@ -59,230 +55,164 @@
       <div class="dash-header-left">
         <img src="../images/GP LOGO update.png" alt="GP Interiors" class="dash-logo" />
         <div>
-          <span class="eyebrow">STATIC JSON CMS &bull; DATA/REELS.JSON</span>
-          <h1 class="dash-title">Instagram Reels Manager</h1>
+          <span class="eyebrow">INSTAGRAM JSON MANAGER</span>
+          <h1 class="dash-title">Reels &amp; Posts Admin</h1>
         </div>
       </div>
       <div class="dash-header-actions">
-        <a href="../update.html" target="_blank" rel="noopener noreferrer" class="btn-outline">Open Updates Page &#8599;</a>
-        <button type="button" id="logout-btn" class="btn-dark">Lock / Logout</button>
+        <a href="../update.html" target="_blank" rel="noopener noreferrer" class="btn-primary">Open Updates Page &#8599;</a>
+        <button type="button" id="logout-btn" class="btn-outline btn-header-ghost">Lock / Logout</button>
       </div>
     </header>
 
     <main class="dash-container">
-      <!-- Persistence & JSON Save Toolbar -->
-      <section class="persistence-bar panel-card" aria-label="JSON File Persistence Controls">
+      <!-- Quick Paste & Save Form -->
+      <section class="panel-card quick-add-card" aria-labelledby="add-heading">
+        <div class="panel-header panel-header--wrap">
+          <div>
+            <span class="eyebrow" id="form-mode-eyebrow">1-STEP PUBLISH</span>
+            <h2 id="add-heading" class="panel-title">Paste Instagram Reel or Post URL</h2>
+            <p class="panel-subtitle">Just paste any <code>/reel/...</code> or <code>/p/...</code> link and click Save — type &amp; upload order are handled automatically.</p>
+          </div>
+          <span id="detected-type-pill" class="badge-pill badge-pill--neutral">Waiting for URL</span>
+        </div>
+
+        <div id="reel-form-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
+
+        <form id="reel-editor-form" class="quick-form" novalidate>
+          <input type="hidden" id="editing-reel-id" />
+
+          <div class="quick-input-row">
+            <div class="form-group quick-url-group">
+              <label for="reel-url-input" class="form-label">Instagram Reel or Post URL</label>
+              <input
+                id="reel-url-input"
+                type="url"
+                class="form-control form-control--lg"
+                placeholder="https://www.instagram.com/reel/... or https://www.instagram.com/p/..."
+                required
+              />
+              <small id="url-validation-hint" class="field-hint">Supports both Reels (<code>/reel/ID/</code>) and Posts (<code>/p/ID/</code>).</small>
+            </div>
+
+            <div class="form-group quick-title-group">
+              <label for="reel-title-input" class="form-label">Caption / Label <span class="opt-tag">(Optional)</span></label>
+              <input
+                id="reel-title-input"
+                type="text"
+                maxlength="120"
+                class="form-control form-control--lg"
+                placeholder="e.g. Teal Modular Kitchen"
+              />
+            </div>
+
+            <div class="quick-submit-wrap">
+              <button type="submit" id="save-reel-entry-btn" class="btn-primary btn-lg">Save &amp; Publish</button>
+              <button type="button" id="reset-form-btn" class="btn-outline btn-lg" hidden>Cancel</button>
+            </div>
+          </div>
+
+          <div class="quick-options-row">
+            <label class="switch-label" for="reel-published-input">
+              <input id="reel-published-input" type="checkbox" class="switch-checkbox" checked />
+              <span class="switch-track"></span>
+              <span id="published-label-text" class="switch-text">Published (Visible on Updates page)</span>
+            </label>
+
+            <button type="button" id="preview-before-save-btn" class="btn-outline">Preview Before Saving</button>
+          </div>
+
+          <div id="pre-save-preview-stage" class="pre-save-stage" hidden></div>
+        </form>
+      </section>
+
+      <!-- File Persistence & JSON Export Bar -->
+      <section class="persistence-bar panel-card" aria-label="Save JSON File">
         <div class="persistence-info">
           <div class="persistence-badge-row">
-            <span id="save-status-pill" class="status-pill status-pill--ready">Loaded from data/reels.json</span>
-            <span id="unsaved-pill" class="status-pill status-pill--dirty" hidden>Unsaved edits ready to save</span>
+            <span id="save-status-pill" class="status-pill status-pill--ready">Live preview synced in browser</span>
+            <span id="unsaved-pill" class="status-pill status-pill--dirty" hidden>Download or Save to update data/reels.json file</span>
           </div>
-          <p id="persistence-help-text" class="persistence-help">
-            Choose <strong>Connect data/reels.json</strong> (Chrome/Edge) to save directly onto your JSON file, or click <strong>Download reels.json</strong> to upload anywhere.
+          <p class="persistence-help">
+            Changes you save immediately appear on <strong>Updates</strong> in this browser. To update <code>data/reels.json</code> permanently on disk or hosting, click <strong>Connect &amp; Auto-Save <code>data/reels.json</code></strong> (Chrome/Edge) or <strong>Download <code>reels.json</code></strong>.
           </p>
         </div>
 
         <div class="persistence-actions">
-          <button type="button" id="connect-file-btn" class="btn-outline">Connect <code>data/reels.json</code></button>
-          <button type="button" id="save-file-btn" class="btn-primary" disabled>Save to Connected File</button>
+          <button type="button" id="connect-file-btn" class="btn-outline">Connect &amp; Auto-Save <code>data/reels.json</code></button>
+          <button type="button" id="save-file-btn" class="btn-primary" hidden>Save Now to Connected File</button>
           <button type="button" id="download-json-btn" class="btn-dark">Download <code>reels.json</code></button>
           <button type="button" id="copy-json-btn" class="btn-outline">Copy JSON</button>
-        </div>
-
-        <div class="draft-toggle-row">
-          <label class="switch-label" for="optional-draft-toggle">
-            <input type="checkbox" id="optional-draft-toggle" class="switch-checkbox" />
-            <span class="switch-track"></span>
-            <span class="switch-text">Optional: Preview unsaved changes on <code>/updates</code> in this browser (<code>localStorage</code> draft)</span>
-          </label>
-          <button type="button" id="clear-draft-btn" class="btn-link-danger" hidden>Clear browser preview draft</button>
+          <button type="button" id="reset-source-btn" class="btn-link-danger" hidden>Reset to Repo File</button>
         </div>
       </section>
 
-      <!-- Stats Row -->
-      <section class="stats-grid" aria-label="Reel Summary">
-        <article class="stat-card">
-          <span class="stat-label">Total Reels</span>
-          <strong id="stat-total" class="stat-value">0</strong>
-        </article>
-        <article class="stat-card stat-card--gold">
-          <span class="stat-label">Published</span>
-          <strong id="stat-published" class="stat-value">0</strong>
-        </article>
-        <article class="stat-card">
-          <span class="stat-label">Unpublished Drafts</span>
-          <strong id="stat-unpublished" class="stat-value">0</strong>
-        </article>
-        <article class="stat-card">
-          <span class="stat-label">Featured Reel</span>
-          <strong id="stat-featured" class="stat-value">0</strong>
-        </article>
-      </section>
-
-      <!-- Editor + Live Preview Grid -->
-      <section class="editor-preview-grid" aria-label="Add or Edit Instagram Reel">
-        <!-- Left: Add / Edit Form -->
-        <article class="panel-card">
-          <div class="panel-header">
-            <div>
-              <span class="eyebrow" id="form-mode-eyebrow">NEW ENTRY</span>
-              <h2 class="panel-title" id="form-mode-title">Add Instagram Reel</h2>
-            </div>
-            <button type="button" id="reset-form-btn" class="btn-outline" hidden>Cancel Edit</button>
-          </div>
-
-          <div id="reel-form-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
-
-          <form id="reel-editor-form" class="editor-form" novalidate>
-            <input type="hidden" id="editing-reel-id" />
-
-            <div class="form-group">
-              <label for="reel-url-input" class="form-label">Instagram Reel URL <span class="req">*</span></label>
-              <input
-                id="reel-url-input"
-                type="url"
-                class="form-control"
-                placeholder="https://www.instagram.com/reel/REEL_ID/"
-                required
-              />
-              <small id="url-validation-hint" class="field-hint">Only valid Instagram Reel URLs (<code>https://www.instagram.com/reel/...</code>) are accepted.</small>
-            </div>
-
-            <div class="form-group">
-              <label for="reel-title-input" class="form-label">Reel Title <span class="req">*</span></label>
-              <input
-                id="reel-title-input"
-                type="text"
-                maxlength="140"
-                class="form-control"
-                placeholder="Modern UPVC Modular Kitchen Walkthrough"
-                required
-              />
-            </div>
-
-            <div class="form-group">
-              <label for="reel-desc-input" class="form-label">Description</label>
-              <textarea
-                id="reel-desc-input"
-                rows="3"
-                maxlength="400"
-                class="form-control"
-                placeholder="Short project update description shown below the Reel player..."
-              ></textarea>
-            </div>
-
-            <div class="form-row-3">
-              <div class="form-group">
-                <label for="reel-date-input" class="form-label">Date</label>
-                <input id="reel-date-input" type="date" class="form-control" required />
-              </div>
-
-              <div class="form-group">
-                <span class="form-label">Publish Status</span>
-                <label class="switch-label" for="reel-published-input">
-                  <input id="reel-published-input" type="checkbox" class="switch-checkbox" checked />
-                  <span class="switch-track"></span>
-                  <span id="published-label-text" class="switch-text">Published</span>
-                </label>
-              </div>
-
-              <div class="form-group">
-                <span class="form-label">Spotlight</span>
-                <label class="switch-label" for="reel-featured-input">
-                  <input id="reel-featured-input" type="checkbox" class="switch-checkbox" />
-                  <span class="switch-track"></span>
-                  <span class="switch-text">Featured</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="form-actions-row">
-              <button type="button" id="preview-before-save-btn" class="btn-outline">Preview Before Saving</button>
-              <button type="submit" id="save-reel-entry-btn" class="btn-primary">Add Reel to JSON</button>
-            </div>
-          </form>
-        </article>
-
-        <!-- Right: Preview Before Saving -->
-        <aside class="panel-card preview-panel" aria-labelledby="preview-panel-heading">
-          <div class="panel-header">
-            <div>
-              <span class="eyebrow">PRE-SAVE VERIFICATION</span>
-              <h2 id="preview-panel-heading" class="panel-title">Reel Card Preview</h2>
-            </div>
-            <button type="button" id="load-live-embed-preview-btn" class="btn-outline" disabled>Load Official Embed</button>
-          </div>
-
-          <div id="pre-save-preview-stage" class="pre-save-stage">
-            <div class="preview-placeholder">
-              <p>Paste an Instagram Reel URL and fill Title &amp; Description to preview your Reel card before saving.</p>
-            </div>
-          </div>
-        </aside>
-      </section>
-
-      <!-- Manage & Reorder Reels List -->
+      <!-- Overview KPIs + Manage Upload-Order List -->
       <section class="panel-card" aria-labelledby="manage-list-heading">
         <div class="panel-header panel-header--wrap">
           <div>
-            <span class="eyebrow">ORDER, PUBLISH, FEATURE &amp; EDIT</span>
-            <h2 id="manage-list-heading" class="panel-title">All Reels in <code>data/reels.json</code></h2>
-            <p class="panel-subtitle">Drag cards/rows or use ▲ ▼ controls to reorder. Toggle Publish/Unpublish or Featured status anytime.</p>
+            <span class="eyebrow">UPLOAD ORDER &bull; DRAG TO REORDER</span>
+            <h2 id="manage-list-heading" class="panel-title">Instagram Feed Items (<span id="stat-total">0</span>)</h2>
+            <p class="panel-subtitle">Displayed on the Updates page in exact #1, #2, #3 upload order.</p>
           </div>
-          <button type="button" id="reload-source-json-btn" class="btn-outline">Reload Source JSON</button>
+
+          <div class="admin-filter-pills" id="admin-filter-tabs">
+            <button type="button" class="filter-pill is-active" data-filter="all">All (<span id="stat-all-tab">0</span>)</button>
+            <button type="button" class="filter-pill" data-filter="reel">Reels (<span id="stat-reels">0</span>)</button>
+            <button type="button" class="filter-pill" data-filter="post">Posts (<span id="stat-posts">0</span>)</button>
+          </div>
         </div>
 
         <div id="admin-reels-empty" class="empty-box" hidden>
-          <h3>No Reels in List</h3>
-          <p>Use the form above to add your first Instagram Reel entry.</p>
+          <h3>No Instagram Items Here</h3>
+          <p>Paste a Reel or Post URL above and click Save &amp; Publish.</p>
         </div>
 
         <div id="admin-reels-list" class="admin-reels-list"></div>
       </section>
 
-      <!-- Raw JSON Inspector / Direct Editor + Passcode Hash Generator -->
-      <section class="tools-grid" aria-label="JSON & Security Tools">
+      <!-- Raw JSON View & Passcode Change Utility -->
+      <section class="tools-grid" aria-label="Raw JSON and Passcode Security">
         <article class="panel-card">
           <div class="panel-header panel-header--wrap">
             <div>
-              <span class="eyebrow">DIRECT JSON ACCESS</span>
-              <h2 class="panel-title">Generated <code>data/reels.json</code></h2>
+              <span class="eyebrow">JSON SOURCE</span>
+              <h2 class="panel-title"><code>data/reels.json</code> Content</h2>
             </div>
-            <button type="button" id="apply-raw-json-btn" class="btn-outline">Apply Raw JSON Edits</button>
+            <button type="button" id="apply-raw-json-btn" class="btn-outline">Apply Raw JSON</button>
           </div>
           <div id="raw-json-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
-          <textarea id="raw-json-textarea" class="raw-json-box" rows="12" aria-label="Raw reels.json JSON content"></textarea>
+          <textarea id="raw-json-textarea" class="raw-json-box" rows="10" aria-label="Raw JSON data"></textarea>
         </article>
 
         <article class="panel-card">
           <div class="panel-header">
             <div>
-              <span class="eyebrow">SECURITY UTILITY</span>
-              <h2 class="panel-title">Generate New Passcode Hash</h2>
+              <span class="eyebrow">ADMIN SECURITY</span>
+              <h2 class="panel-title">Change Admin Passcode</h2>
             </div>
           </div>
-          <p class="panel-subtitle">Set a new admin passcode hash for <code>admin/admin-access.json</code> (nothing plaintext is ever stored in JS/HTML).</p>
+          <p class="panel-subtitle">Generates a salted PBKDF2 hash JSON for <code>admin/admin-access.json</code> (no plaintext password in code).</p>
           <div class="hash-gen-form">
             <div class="form-group">
-              <label for="new-passcode-input" class="form-label">New Admin Passcode</label>
-              <input id="new-passcode-input" type="password" class="form-control" placeholder="Minimum 8 strong characters" />
+              <label for="new-passcode-input" class="form-label">New Passcode</label>
+              <input id="new-passcode-input" type="password" class="form-control" placeholder="Minimum 8 characters" />
             </div>
             <button type="button" id="generate-hash-btn" class="btn-dark">Generate &amp; Download <code>admin-access.json</code></button>
-            <textarea id="generated-hash-output" class="raw-json-box raw-json-box--sm" rows="6" readonly aria-label="Generated PBKDF2-SHA256 hash JSON" hidden></textarea>
           </div>
         </article>
       </section>
     </main>
   </div>
 
-  <!-- Delete Confirmation Modal -->
-  <div id="delete-confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-modal-heading" hidden>
+  <!-- Delete Modal -->
+  <div id="delete-confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
     <div class="modal-card">
-      <h3 id="delete-modal-heading" class="modal-title">Remove Reel?</h3>
-      <p id="delete-modal-copy" class="modal-copy">This removes the Reel from the JSON list. Save/export <code>data/reels.json</code> to apply live.</p>
+      <h3 class="modal-title">Delete Item?</h3>
+      <p id="delete-modal-copy" class="modal-copy">Remove this item from your Updates feed?</p>
       <div class="modal-actions">
         <button type="button" id="cancel-delete-btn" class="btn-outline">Cancel</button>
-        <button type="button" id="confirm-delete-btn" class="btn-danger">Delete Reel</button>
+        <button type="button" id="confirm-delete-btn" class="btn-danger">Delete</button>
       </div>
     </div>
   </div>

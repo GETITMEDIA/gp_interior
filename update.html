@@ -486,9 +486,9 @@
 		<div class="container auto-container">
 			<div class="gp-reels-topbar">
 				<div>
-					<span class="gp-reels-eyebrow">Official Reels &bull; @gp_interiors_pondy</span>
-					<h2 id="gp-reels-main-title" class="gp-reels-heading">Latest Interior Project Reels</h2>
-					<p class="gp-reels-subheading">Watch walkthroughs of our finished UPVC kitchens, wardrobes, false ceilings, and residential handovers across Pondicherry.</p>
+					<span class="gp-reels-eyebrow">Live Studio Feed &bull; @gp_interiors_pondy</span>
+					<h2 id="gp-reels-main-title" class="gp-reels-heading">Latest Instagram Reels &amp; Posts</h2>
+					<p class="gp-reels-subheading">Browse our Pondicherry UPVC modular kitchens, wardrobes, false ceilings, and site updates straight from Instagram.</p>
 				</div>
 				<div class="gp-reels-profile-actions">
 					<a href="https://www.instagram.com/gp_interiors_pondy/" target="_blank" rel="noopener noreferrer" class="gp-reels-handle-pill">
@@ -497,30 +497,38 @@
 					</a>
 					<a href="https://www.instagram.com/gp_interiors_pondy/" target="_blank" rel="noopener noreferrer" class="gp-reels-follow-btn">
 						<i class="fa fa-plus-circle" aria-hidden="true"></i>
-						<span>Follow on Instagram</span>
+						<span>Follow Us</span>
 					</a>
 				</div>
 			</div>
 
+			<!-- Instagram-Style Filter Tabs: All / Reels / Posts -->
+			<div class="gp-ig-filter-bar">
+				<div class="gp-ig-filter-tabs" id="gp-ig-filter-tabs" role="group" aria-label="Filter Instagram updates">
+					<button type="button" class="gp-ig-filter-btn is-active" data-filter="all" aria-pressed="true">
+						<span>All</span>
+						<span id="gp-count-all" class="gp-ig-filter-count">0</span>
+					</button>
+					<button type="button" class="gp-ig-filter-btn" data-filter="reel" aria-pressed="false">
+						<i class="fa fa-play-circle" aria-hidden="true"></i>
+						<span>Reels</span>
+						<span id="gp-count-reels" class="gp-ig-filter-count">0</span>
+					</button>
+					<button type="button" class="gp-ig-filter-btn" data-filter="post" aria-pressed="false">
+						<i class="fa fa-camera" aria-hidden="true"></i>
+						<span>Posts</span>
+						<span id="gp-count-posts" class="gp-ig-filter-count">0</span>
+					</button>
+				</div>
+				<span id="gp-ig-order-note" class="gp-ig-order-note"></span>
+			</div>
+
 			<div id="gp-reels-global-state" aria-live="polite" hidden></div>
 
-			<!-- Featured Reel Spotlight -->
-			<section id="gp-featured-reel-wrap" class="gp-featured-wrap" aria-label="Featured Instagram Reel" hidden>
-				<div class="gp-reels-subhead">
-					<h3>Featured Reel</h3>
-				</div>
-				<div id="gp-featured-reel-slot"></div>
-			</section>
-
-			<!-- Latest Reels Responsive Grid (3 / 2 / 1 columns) -->
-			<section id="gp-latest-reels-wrap" aria-label="Latest Instagram Reels" hidden>
-				<div class="gp-reels-subhead">
-					<h3>Latest Reels</h3>
-					<span id="gp-latest-reels-count" class="gp-reels-count-tag"></span>
-				</div>
+			<section id="gp-latest-reels-wrap" aria-label="Instagram Feed Grid">
 				<div id="gp-latest-reels-grid" class="gp-reels-grid"></div>
 				<div id="gp-reels-loadmore-wrap" class="gp-reels-pagination" hidden>
-					<button type="button" id="gp-reels-loadmore-btn" class="gp-reels-loadmore-btn">Load More Reels</button>
+					<button type="button" id="gp-reels-loadmore-btn" class="gp-reels-loadmore-btn">Load More</button>
 				</div>
 			</section>
 		</div>

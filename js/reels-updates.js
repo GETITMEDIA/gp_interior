@@ -1,35 +1,39 @@
 /**
- * GP Interiors - Public Updates Instagram Reels Showcase
- * Reads reels JSON from data/reels.json, validates Instagram Reel URLs,
+ * GP Interiors - Public Updates Instagram Grid (Reels + Posts Mixed Feed)
+ * Supports filtering (All / Reels / Posts), preserves exact admin upload order,
  * lazy-loads official https://www.instagram.com/embed.js once via IntersectionObserver,
- * renders Featured + Latest Reels grid with pagination and safe fallback cards.
+ * and falls back gracefully when an item is private, restricted, or offline.
  */
 (function () {
   'use strict';
 
   var PROFILE_URL = 'https://www.instagram.com/gp_interiors_pondy/';
-  var PAGE_SIZE = 6;
-  var OPTIONAL_DRAFT_STORAGE_KEY = 'gp_reels_optional_draft_preview_v1';
+  var PAGE_SIZE = 9;
+  var ADMIN_SYNC_KEY = 'gp_ig_feed_sync_v2';
 
   var rootEl = document.getElementById('gp-updates-reels-root');
   if (!rootEl) return;
 
   var dataSrc = rootEl.getAttribute('data-reels-src') || 'data/reels.json';
   var stateEl = document.getElementById('gp-reels-global-state');
-  var featuredWrap = document.getElementById('gp-featured-reel-wrap');
-  var featuredSlot = document.getElementById('gp-featured-reel-slot');
-  var latestWrap = document.getElementById('gp-latest-reels-wrap');
-  var latestGrid = document.getElementById('gp-latest-reels-grid');
-  var latestCountEl = document.getElementById('gp-latest-reels-count');
+  var gridWrapEl = document.getElementById('gp-latest-reels-wrap');
+  var gridEl = document.getElementById('gp-latest-reels-grid');
+  var filterTabsEl = document.getElementById('gp-ig-filter-tabs');
+  var countAllEl = document.getElementById('gp-count-all');
+  var countReelsEl = document.getElementById('gp-count-reels');
+  var countPostsEl = document.getElementById('gp-count-posts');
+  var orderNoteEl = document.getElementById('gp-ig-order-note');
   var loadMoreWrap = document.getElementById('gp-reels-loadmore-wrap');
   var loadMoreBtn = document.getElementById('gp-reels-loadmore-btn');
 
-  var latestReelsAll = [];
-  var renderedLatestCount = 0;
+  var allPublishedItems = [];
+  var filteredItems = [];
+  var activeFilter = 'all';
+  var renderedCount = 0;
   var embedScriptPromise = null;
   var lazyObserver = null;
 
-  function parseValidInstagramReelUrl(rawUrl) {
+  function parseInstagramUrl(rawUrl) {
     if (typeof rawUrl !== 'string') return null;
     try {
       var parsed = new URL(rawUrl.trim());
@@ -43,13 +47,16 @@
       var segs = parsed.pathname.split('/').filter(Boolean);
       for (var i = 0; i < segs.length; i++) {
         var s = segs[i].toLowerCase();
-        if ((s === 'reel' || s === 'reels') && i + 1 < segs.length) {
-          var reelId = segs[i + 1].trim();
-          if (/^[A-Za-z0-9_-]{5,35}$/.test(reelId)) {
+        if ((s === 'reel' || s === 'reels' || s === 'p') && i + 1 < segs.length) {
+          var shortcode = segs[i + 1].trim();
+          if (/^[A-Za-z0-9_-]{4,40}$/.test(shortcode)) {
+            var type = s === 'p' ? 'post' : 'reel';
+            var pathPrefix = type === 'reel' ? 'reel' : 'p';
             return {
-              reelId: reelId,
-              canonicalUrl: 'https://www.instagram.com/reel/' + reelId + '/',
-              embedPermalink: 'https://www.instagram.com/reel/' + reelId + '/?utm_source=ig_embed'
+              type: type,
+              shortcode: shortcode,
+              canonicalUrl: 'https://www.instagram.com/' + pathPrefix + '/' + shortcode + '/',
+              embedPermalink: 'https://www.instagram.com/' + pathPrefix + '/' + shortcode + '/?utm_source=ig_embed'
             };
           }
         }
@@ -65,20 +72,13 @@
     return val.replace(/[\u0000-\u001F\u007F]/g, '').trim() || (fallback || '');
   }
 
-  function formatDisplayDate(dateStr) {
-    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      return dateStr || '';
+  function simpleStringHash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
     }
-    try {
-      var dt = new Date(dateStr + 'T00:00:00');
-      return dt.toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      });
-    } catch (e) {
-      return dateStr;
-    }
+    return String(h >>> 0);
   }
 
   function loadInstagramEmbedScriptOnce() {
@@ -115,7 +115,7 @@
     return embedScriptPromise;
   }
 
-  function createFallbackCard(reel, parsedUrl, message) {
+  function createFallbackCard(entry, parsedUrl, message) {
     var box = document.createElement('div');
     box.className = 'gp-reel-fallback-state';
 
@@ -126,27 +126,26 @@
     icon.setAttribute('aria-hidden', 'true');
     iconWrap.appendChild(icon);
 
-    var h = document.createElement('h4');
+    var h = document.createElement('h3');
     h.className = 'gp-reel-fallback-title';
-    h.textContent = reel.title;
+    h.textContent = entry.title || (parsedUrl.type === 'reel' ? 'GP Interiors Reel' : 'GP Interiors Post');
 
     var p = document.createElement('p');
     p.className = 'gp-reel-fallback-msg';
-    p.textContent = message || 'Watch this interior Reel directly on Instagram.';
+    p.textContent = message || 'Open directly on @gp_interiors_pondy to view this update.';
 
     var btn = document.createElement('a');
     btn.className = 'gp-reel-view-btn';
     btn.href = parsedUrl.canonicalUrl;
     btn.target = '_blank';
     btn.rel = 'noopener noreferrer';
-    btn.setAttribute('aria-label', 'View ' + reel.title + ' on Instagram');
-    var btnIcon = document.createElement('i');
-    btnIcon.className = 'fa fa-instagram';
-    btnIcon.setAttribute('aria-hidden', 'true');
-    var btnText = document.createElement('span');
-    btnText.textContent = 'View on Instagram';
-    btn.appendChild(btnIcon);
-    btn.appendChild(btnText);
+    var bi = document.createElement('i');
+    bi.className = 'fa fa-instagram';
+    bi.setAttribute('aria-hidden', 'true');
+    var bs = document.createElement('span');
+    bs.textContent = 'View on Instagram';
+    btn.appendChild(bi);
+    btn.appendChild(bs);
 
     box.appendChild(iconWrap);
     box.appendChild(h);
@@ -166,14 +165,14 @@
 
     var txt = document.createElement('span');
     txt.className = 'gp-reel-loading-text';
-    txt.textContent = 'Loading Instagram Reel...';
+    txt.textContent = 'Loading Instagram embed...';
 
     box.appendChild(spinner);
     box.appendChild(txt);
     return box;
   }
 
-  function hydrateEmbedStage(stageEl, reel, parsedUrl) {
+  function hydrateEmbedStage(stageEl, entry, parsedUrl) {
     if (stageEl.dataset.hydrated === '1') return;
     stageEl.dataset.hydrated = '1';
 
@@ -187,239 +186,142 @@
     blockquote.className = 'instagram-media';
     blockquote.setAttribute('data-instgrm-permalink', parsedUrl.embedPermalink);
     blockquote.setAttribute('data-instgrm-version', '14');
-    blockquote.setAttribute('data-instgrm-captioned', '');
+    // Intentionally omit data-instgrm-captioned so cards maintain compact Instagram grid height
 
-    // Official fallback link inside blockquote required by Instagram embed specification
-    var innerAnchor = document.createElement('a');
-    innerAnchor.href = parsedUrl.canonicalUrl;
-    innerAnchor.target = '_blank';
-    innerAnchor.rel = 'noopener noreferrer';
-    innerAnchor.textContent = 'View this Reel on Instagram';
-    blockquote.appendChild(innerAnchor);
-
+    var anchor = document.createElement('a');
+    anchor.href = parsedUrl.canonicalUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.textContent = 'View on Instagram';
+    blockquote.appendChild(anchor);
     hostEl.appendChild(blockquote);
 
     function revealFallback(msg) {
       if (loadingEl) loadingEl.remove();
       hostEl.classList.remove('is-pending-embed');
       hostEl.textContent = '';
-      hostEl.appendChild(createFallbackCard(reel, parsedUrl, msg));
+      hostEl.appendChild(createFallbackCard(entry, parsedUrl, msg));
     }
 
     loadInstagramEmbedScriptOnce().then(function (scriptOk) {
       if (!scriptOk) {
-        revealFallback('Instagram embed could not be loaded here. Open the Reel directly on Instagram.');
+        revealFallback('Instagram embed could not load in this browser.');
         return;
       }
 
       try {
         window.instgrm.Embeds.process(hostEl);
       } catch (err) {
-        revealFallback('Unable to render embedded player right now. Open directly on Instagram.');
+        revealFallback('Open directly on Instagram to view.');
         return;
       }
 
-      // Reveal smoothly once Instagram renders playable iframe, or fallback cleanly
       var attempts = 0;
-      var checkTimer = setInterval(function () {
+      var timer = setInterval(function () {
         attempts += 1;
         var iframeRendered = hostEl.querySelector('iframe.instagram-media-rendered, iframe[src*="instagram.com"]');
         if (iframeRendered && iframeRendered.getBoundingClientRect().height > 120) {
-          clearInterval(checkTimer);
-          iframeRendered.setAttribute('title', reel.title);
+          clearInterval(timer);
+          iframeRendered.setAttribute('title', entry.title || 'GP Interiors ' + parsedUrl.type);
           hostEl.classList.remove('is-pending-embed');
           if (loadingEl) loadingEl.remove();
           return;
         }
         if (attempts >= 22) {
-          clearInterval(checkTimer);
-          revealFallback('This Reel may be private, deleted, or embedding restricted by Instagram.');
+          clearInterval(timer);
+          revealFallback('This post/reel may be private or embedding disabled — open on Instagram.');
         }
       }, 250);
     });
   }
 
-  function observeStageForLazyLoad(stageEl, reel, parsedUrl) {
+  function observeStage(stageEl, entry, parsedUrl) {
     if (!('IntersectionObserver' in window)) {
-      hydrateEmbedStage(stageEl, reel, parsedUrl);
+      hydrateEmbedStage(stageEl, entry, parsedUrl);
       return;
     }
 
     if (!lazyObserver) {
       lazyObserver = new IntersectionObserver(
         function (entries) {
-          entries.forEach(function (entry) {
-            if (!entry.isIntersecting) return;
-            var target = entry.target;
-            lazyObserver.unobserve(target);
-            if (target._gpHydrateFn) {
-              target._gpHydrateFn();
-            }
+          entries.forEach(function (ev) {
+            if (!ev.isIntersecting) return;
+            var el = ev.target;
+            lazyObserver.unobserve(el);
+            if (el._gpHydrateFn) el._gpHydrateFn();
           });
         },
-        { rootMargin: '260px 0px' }
+        { rootMargin: '280px 0px' }
       );
     }
 
     stageEl._gpHydrateFn = function () {
-      hydrateEmbedStage(stageEl, reel, parsedUrl);
+      hydrateEmbedStage(stageEl, entry, parsedUrl);
     };
     lazyObserver.observe(stageEl);
   }
 
-  function createMediaStage(reel, parsedUrl) {
-    var stage = document.createElement('div');
-    stage.className = 'gp-reel-media-stage';
-
-    stage.appendChild(createLoadingBox());
-
-    var host = document.createElement('div');
-    host.className = 'gp-reel-embed-host';
-    stage.appendChild(host);
-
-    observeStageForLazyLoad(stage, reel, parsedUrl);
-    return stage;
-  }
-
-  function renderFeaturedCard(reel, parsedUrl) {
-    featuredSlot.textContent = '';
-
-    var card = document.createElement('article');
-    card.className = 'gp-featured-card';
-    card.setAttribute('aria-label', 'Featured Reel: ' + reel.title);
-
-    var stage = createMediaStage(reel, parsedUrl);
-    card.appendChild(stage);
-
-    var info = document.createElement('div');
-    info.className = 'gp-featured-info';
-
-    var badgeRow = document.createElement('div');
-    badgeRow.className = 'gp-featured-badge-row';
-
-    var fBadge = document.createElement('span');
-    fBadge.className = 'gp-reel-featured-badge';
-    fBadge.textContent = 'Featured Reel';
-    badgeRow.appendChild(fBadge);
-
-    if (reel.date) {
-      var timeEl = document.createElement('time');
-      timeEl.className = 'gp-reel-date';
-      timeEl.setAttribute('datetime', reel.date);
-      timeEl.textContent = formatDisplayDate(reel.date);
-      badgeRow.appendChild(timeEl);
-    }
-
-    var titleEl = document.createElement('h4');
-    titleEl.className = 'gp-featured-title';
-    titleEl.textContent = reel.title;
-
-    var descEl = document.createElement('p');
-    descEl.className = 'gp-featured-desc';
-    descEl.textContent = reel.description;
-
-    var btn = document.createElement('a');
-    btn.className = 'gp-reel-view-btn';
-    btn.href = parsedUrl.canonicalUrl;
-    btn.target = '_blank';
-    btn.rel = 'noopener noreferrer';
-    var btnIcon = document.createElement('i');
-    btnIcon.className = 'fa fa-instagram';
-    btnIcon.setAttribute('aria-hidden', 'true');
-    var btnSpan = document.createElement('span');
-    btnSpan.textContent = 'View on Instagram';
-    btn.appendChild(btnIcon);
-    btn.appendChild(btnSpan);
-
-    info.appendChild(badgeRow);
-    info.appendChild(titleEl);
-    info.appendChild(descEl);
-    info.appendChild(btn);
-
-    card.appendChild(info);
-    featuredSlot.appendChild(card);
-    featuredWrap.hidden = false;
-  }
-
-  function buildGridReelCard(item) {
-    var reel = item.reel;
+  function buildInstagramCard(item) {
+    var entry = item.entry;
     var parsedUrl = item.parsedUrl;
 
     var card = document.createElement('article');
     card.className = 'gp-reel-card';
-    card.setAttribute('data-reel-id', reel.id);
+    card.setAttribute('data-type', parsedUrl.type);
+    card.setAttribute('data-id', entry.id);
 
-    card.appendChild(createMediaStage(reel, parsedUrl));
+    // Top Header Bar inside card
+    var head = document.createElement('div');
+    head.className = 'gp-reel-card-head';
 
-    var body = document.createElement('div');
-    body.className = 'gp-reel-card-body';
+    var badge = document.createElement('span');
+    badge.className = 'gp-reel-type-pill ' + (parsedUrl.type === 'reel' ? 'gp-reel-type-pill--reel' : 'gp-reel-type-pill--post');
+    var bi = document.createElement('i');
+    bi.className = parsedUrl.type === 'reel' ? 'fa fa-play-circle' : 'fa fa-camera';
+    bi.setAttribute('aria-hidden', 'true');
+    var bt = document.createElement('span');
+    bt.textContent = parsedUrl.type === 'reel' ? 'Reel' : 'Post';
+    badge.appendChild(bi);
+    badge.appendChild(bt);
 
-    var meta = document.createElement('div');
-    meta.className = 'gp-reel-card-meta';
+    var orderNum = document.createElement('span');
+    orderNum.className = 'gp-reel-order-tag';
+    orderNum.textContent = '#' + item.uploadOrder;
 
-    var pill = document.createElement('span');
-    pill.className = 'gp-reel-type-pill';
-    var ig = document.createElement('i');
-    ig.className = 'fa fa-instagram';
-    ig.setAttribute('aria-hidden', 'true');
-    var pillLabel = document.createElement('span');
-    pillLabel.textContent = reel.featured ? 'Featured Reel' : 'Instagram Reel';
-    pill.appendChild(ig);
-    pill.appendChild(pillLabel);
-    meta.appendChild(pill);
+    head.appendChild(badge);
+    head.appendChild(orderNum);
+    card.appendChild(head);
 
-    if (reel.date) {
-      var timeEl = document.createElement('time');
-      timeEl.className = 'gp-reel-date';
-      timeEl.setAttribute('datetime', reel.date);
-      timeEl.textContent = formatDisplayDate(reel.date);
-      meta.appendChild(timeEl);
-    }
+    // Media Stage
+    var stage = document.createElement('div');
+    stage.className = 'gp-reel-media-stage';
+    stage.appendChild(createLoadingBox());
+    var host = document.createElement('div');
+    host.className = 'gp-reel-embed-host';
+    stage.appendChild(host);
+    observeStage(stage, entry, parsedUrl);
+    card.appendChild(stage);
 
-    var title = document.createElement('h4');
-    title.className = 'gp-reel-card-title';
-    title.textContent = reel.title;
+    // Compact Footer Strip
+    var footer = document.createElement('div');
+    footer.className = 'gp-reel-card-footer';
 
-    var desc = document.createElement('p');
-    desc.className = 'gp-reel-card-desc';
-    desc.textContent = reel.description;
+    var caption = document.createElement('span');
+    caption.className = 'gp-reel-caption-mini';
+    caption.textContent = entry.title || '@gp_interiors_pondy';
 
-    var cta = document.createElement('a');
-    cta.className = 'gp-reel-view-btn';
-    cta.href = parsedUrl.canonicalUrl;
-    cta.target = '_blank';
-    cta.rel = 'noopener noreferrer';
-    cta.setAttribute('aria-label', 'View ' + reel.title + ' on Instagram');
-    var ctaIcon = document.createElement('i');
-    ctaIcon.className = 'fa fa-instagram';
-    ctaIcon.setAttribute('aria-hidden', 'true');
-    var ctaText = document.createElement('span');
-    ctaText.textContent = 'View on Instagram';
-    cta.appendChild(ctaIcon);
-    cta.appendChild(ctaText);
+    var viewBtn = document.createElement('a');
+    viewBtn.className = 'gp-reel-view-btn';
+    viewBtn.href = parsedUrl.canonicalUrl;
+    viewBtn.target = '_blank';
+    viewBtn.rel = 'noopener noreferrer';
+    viewBtn.textContent = 'View on Instagram \u2197';
 
-    body.appendChild(meta);
-    body.appendChild(title);
-    body.appendChild(desc);
-    body.appendChild(cta);
-    card.appendChild(body);
+    footer.appendChild(caption);
+    footer.appendChild(viewBtn);
+    card.appendChild(footer);
+
     return card;
-  }
-
-  function renderNextLatestBatch() {
-    var slice = latestReelsAll.slice(renderedLatestCount, renderedLatestCount + PAGE_SIZE);
-    slice.forEach(function (item) {
-      latestGrid.appendChild(buildGridReelCard(item));
-    });
-    renderedLatestCount += slice.length;
-
-    var remaining = latestReelsAll.length - renderedLatestCount;
-    if (remaining > 0) {
-      loadMoreWrap.hidden = false;
-      loadMoreBtn.textContent = 'Load More Reels (' + remaining + ' remaining)';
-    } else {
-      loadMoreWrap.hidden = true;
-    }
   }
 
   function showGlobalMessage(title, text) {
@@ -455,21 +357,87 @@
     stateEl.hidden = false;
   }
 
-  function normalizeList(rawArray) {
+  function renderNextBatch() {
+    var slice = filteredItems.slice(renderedCount, renderedCount + PAGE_SIZE);
+    slice.forEach(function (item) {
+      gridEl.appendChild(buildInstagramCard(item));
+    });
+    renderedCount += slice.length;
+
+    var remaining = filteredItems.length - renderedCount;
+    if (remaining > 0) {
+      loadMoreWrap.hidden = false;
+      loadMoreBtn.textContent = 'Load More (' + remaining + ' remaining)';
+    } else {
+      loadMoreWrap.hidden = true;
+    }
+  }
+
+  function applyFilter(filterName) {
+    activeFilter = filterName;
+
+    if (filterTabsEl) {
+      filterTabsEl.querySelectorAll('.gp-ig-filter-btn').forEach(function (btn) {
+        var match = btn.getAttribute('data-filter') === filterName;
+        btn.classList.toggle('is-active', match);
+        btn.setAttribute('aria-pressed', match ? 'true' : 'false');
+      });
+    }
+
+    if (filterName === 'reel') {
+      filteredItems = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'reel'; });
+    } else if (filterName === 'post') {
+      filteredItems = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'post'; });
+    } else {
+      filteredItems = allPublishedItems.slice();
+    }
+
+    gridEl.textContent = '';
+    renderedCount = 0;
+    loadMoreWrap.hidden = true;
+
+    if (filteredItems.length === 0) {
+      gridWrapEl.hidden = true;
+      var msgTitle =
+        filterName === 'reel'
+          ? 'No Reels Published Yet'
+          : filterName === 'post'
+          ? 'No Posts Published Yet'
+          : 'No Instagram Updates Published Yet';
+      showGlobalMessage(
+        msgTitle,
+        'Add or publish items from the Admin Panel or follow @gp_interiors_pondy directly on Instagram.'
+      );
+      return;
+    }
+
+    if (stateEl) stateEl.hidden = true;
+    gridWrapEl.hidden = false;
+    if (orderNoteEl) {
+      orderNoteEl.textContent =
+        filterName === 'all'
+          ? 'Showing ' + filteredItems.length + ' mixed Reels & Posts in upload order'
+          : 'Showing ' + filteredItems.length + ' ' + (filterName === 'reel' ? 'Reels' : 'Posts');
+    }
+
+    renderNextBatch();
+  }
+
+  function normalizeData(rawArray) {
     if (!Array.isArray(rawArray)) return [];
     var items = [];
     rawArray.forEach(function (entry, idx) {
-      if (!entry || entry.published !== true) return;
-      var parsedUrl = parseValidInstagramReelUrl(entry.url);
+      if (!entry || entry.published === false) return;
+      var parsedUrl = parseInstagramUrl(entry.url);
       if (!parsedUrl) return;
       items.push({
-        reel: {
-          id: sanitizeText(entry.id, 'reel-' + String(idx + 1).padStart(3, '0')),
+        uploadOrder: items.length + 1,
+        entry: {
+          id: sanitizeText(entry.id, 'ig-' + String(idx + 1).padStart(3, '0')),
           url: parsedUrl.canonicalUrl,
-          title: sanitizeText(entry.title, 'GP Interiors Design Update'),
-          description: sanitizeText(entry.description, 'Custom UPVC, PVC and WPC interior transformation by GP Interiors Pondy.'),
+          type: parsedUrl.type,
+          title: sanitizeText(entry.title, ''),
           date: sanitizeText(entry.date, ''),
-          featured: Boolean(entry.featured),
           published: true
         },
         parsedUrl: parsedUrl
@@ -478,83 +446,83 @@
     return items;
   }
 
-  function readOptionalDraftOverride() {
-    try {
-      var raw = localStorage.getItem(OPTIONAL_DRAFT_STORAGE_KEY);
-      if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : null;
-    } catch (e) {
-      return null;
-    }
+  function updateFilterCounters() {
+    var reelsTotal = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'reel'; }).length;
+    var postsTotal = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'post'; }).length;
+    if (countAllEl) countAllEl.textContent = String(allPublishedItems.length);
+    if (countReelsEl) countReelsEl.textContent = String(reelsTotal);
+    if (countPostsEl) countPostsEl.textContent = String(postsTotal);
   }
 
-  function renderAll(rawReels) {
-    var publishedItems = normalizeList(rawReels);
+  function loadDataArray(rawArray) {
+    allPublishedItems = normalizeData(rawArray);
+    updateFilterCounters();
+    applyFilter(activeFilter);
+  }
 
-    featuredWrap.hidden = true;
-    latestWrap.hidden = true;
-    loadMoreWrap.hidden = true;
-    latestGrid.textContent = '';
-    latestReelsAll = [];
-    renderedLatestCount = 0;
-
-    if (publishedItems.length === 0) {
-      showGlobalMessage(
-        'No Instagram Reels Published Yet',
-        'Our studio team will publish new Pondicherry UPVC & PVC interior Reels soon. Follow @gp_interiors_pondy on Instagram to stay updated.'
-      );
-      return;
-    }
-
-    if (stateEl) stateEl.hidden = true;
-
-    var featuredItem = publishedItems.find(function (item) {
-      return item.reel.featured;
+  if (filterTabsEl) {
+    filterTabsEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('.gp-ig-filter-btn');
+      if (!btn) return;
+      var filter = btn.getAttribute('data-filter') || 'all';
+      applyFilter(filter);
     });
-
-    if (featuredItem) {
-      renderFeaturedCard(featuredItem.reel, featuredItem.parsedUrl);
-      latestReelsAll = publishedItems.filter(function (item) {
-        return item.reel.id !== featuredItem.reel.id;
-      });
-    } else {
-      latestReelsAll = publishedItems;
-    }
-
-    if (latestReelsAll.length > 0) {
-      latestWrap.hidden = false;
-      if (latestCountEl) {
-        latestCountEl.textContent = latestReelsAll.length + (latestReelsAll.length === 1 ? ' Reel' : ' Reels');
-      }
-      renderNextLatestBatch();
-    }
   }
 
   if (loadMoreBtn) {
-    loadMoreBtn.addEventListener('click', renderNextLatestBatch);
+    loadMoreBtn.addEventListener('click', renderNextBatch);
   }
 
   async function init() {
-    var draftOverride = readOptionalDraftOverride();
-    if (draftOverride) {
-      renderAll(draftOverride);
-      return;
-    }
+    var fetchedText = '';
+    var fetchedJson = null;
 
     try {
       var resp = await fetch(dataSrc + '?v=' + Date.now(), { cache: 'no-store' });
-      if (!resp.ok) {
-        throw new Error('HTTP ' + resp.status);
-      }
-      var json = await resp.json();
-      renderAll(json);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      fetchedText = await resp.text();
+      fetchedJson = JSON.parse(fetchedText);
     } catch (err) {
+      fetchedJson = null;
+    }
+
+    // Check if Admin panel saved newer items locally whose baseHash still matches current data/reels.json
+    try {
+      var rawSync = localStorage.getItem(ADMIN_SYNC_KEY);
+      if (rawSync) {
+        var syncObj = JSON.parse(rawSync);
+        var currentHash = fetchedJson ? simpleStringHash(JSON.stringify(fetchedJson)) : null;
+        if (syncObj && Array.isArray(syncObj.items)) {
+          if (!fetchedJson || !syncObj.baseHash || syncObj.baseHash === currentHash) {
+            loadDataArray(syncObj.items);
+            return;
+          } else {
+            // data/reels.json changed externally on disk/server -> clear stale browser draft
+            localStorage.removeItem(ADMIN_SYNC_KEY);
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (fetchedJson) {
+      loadDataArray(fetchedJson);
+    } else {
       showGlobalMessage(
-        'Unable to Load Reels JSON Feed',
-        'Please serve this website over HTTP/HTTPS (or local web server) so data/reels.json can load cleanly. Meanwhile, view our Reels directly on Instagram.'
+        'Unable to Load Updates Feed',
+        'Open this site over HTTP/HTTPS (or local web server) so data/reels.json can load.'
       );
     }
+  }
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      var bc = new BroadcastChannel('gp_ig_feed_channel');
+      bc.addEventListener('message', function (e) {
+        if (e && e.data && Array.isArray(e.data.items)) {
+          loadDataArray(e.data.items);
+        }
+      });
+    } catch (e) {}
   }
 
   if (document.readyState === 'loading') {
