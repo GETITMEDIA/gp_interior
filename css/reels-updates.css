@@ -16,10 +16,6 @@
   border-bottom: 1px solid rgba(196, 150, 69, 0.16);
 }
 
-.gp-reels-section .container.auto-container {
-  max-width: 1020px !important;
-}
-
 .gp-reels-topbar {
   display: flex;
   flex-wrap: wrap;
@@ -191,14 +187,13 @@
   color: #776c5b;
 }
 
-/* Uniform Instagram 3 / 2 / 1 Grid */
+/* Uniform Instagram 3 / 2 / 1 Grid aligned flush to Bootstrap container width */
 .gp-reels-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 20px;
   align-items: stretch;
-  max-width: 980px;
-  margin: 0 auto;
+  width: 100%;
 }
 
 .gp-reel-card {
@@ -219,11 +214,11 @@
   box-shadow: 0 16px 32px -16px rgba(82, 56, 18, 0.22);
 }
 
-/* Fixed Uniform Compact 5:6 Media Window (identical height for both Posts and Reels) */
+/* Fixed Uniform Compact 1:1 Media Window so full-width container tiles stay compact and equal */
 .gp-reel-media-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 5 / 6;
+  aspect-ratio: 1 / 1;
   background: #141311;
   overflow: hidden;
   min-width: 0;
