@@ -135,12 +135,30 @@
 
     arr.forEach(function (entry, idx) {
       if (!entry || typeof entry !== 'object') throw new Error('Item #' + (idx + 1) + ' must be an object.');
-      var parsedUrl = parseInstagramUrl(entry.url);
-      if (!parsedUrl.ok) throw new Error('Item #' + (idx + 1) + ': ' + parsedUrl.error);
+
+      var imgPath = typeof entry.image === 'string' && !/^(javascript|data|vbscript):/i.test(entry.image.trim())
+        ? entry.image.trim()
+        : '';
 
       var id = sanitizePlainText(entry.id, 'ig-' + String(idx + 1).padStart(3, '0'));
       if (seen.has(id)) id = id + '-' + (idx + 1);
       seen.add(id);
+
+      if (imgPath) {
+        normalized.push({
+          id: id,
+          url: sanitizePlainText(entry.url, 'https://www.instagram.com/gp_interiors_pondy/'),
+          image: imgPath,
+          type: 'post',
+          title: sanitizePlainText(entry.title, '').slice(0, 120),
+          date: sanitizePlainText(entry.date, todayIsoDate()),
+          published: entry.published === undefined ? true : Boolean(entry.published)
+        });
+        return;
+      }
+
+      var parsedUrl = parseInstagramUrl(entry.url);
+      if (!parsedUrl.ok) throw new Error('Item #' + (idx + 1) + ': ' + parsedUrl.error);
 
       normalized.push({
         id: id,
@@ -513,16 +531,30 @@
     e.preventDefault();
     formAlert.hidden = true;
 
+      var editingId = editingIdInput.value;
+      var title = sanitizePlainText(titleInput.value, '');
+      var isPublished = publishedInput.checked;
+
+      if (editingId) {
+        var existingTarget = state.items.find(function (i) { return i.id === editingId; });
+        if (existingTarget && existingTarget.image) {
+          existingTarget.title = title;
+          existingTarget.published = isPublished;
+          state.dirty = true;
+          resetForm();
+          syncAllUi();
+          showToast('Updated poster item and synced to Updates page!');
+          if (state.fileHandle) { try { await writeToConnectedFile(); } catch (err) {} }
+          return;
+        }
+      }
+
     var parsed = parseInstagramUrl(urlInput.value);
     if (!parsed.ok) {
       formAlert.textContent = parsed.error;
       formAlert.hidden = false;
       return;
     }
-
-    var editingId = editingIdInput.value;
-    var title = sanitizePlainText(titleInput.value, '');
-    var isPublished = publishedInput.checked;
 
     if (editingId) {
       var target = state.items.find(function (i) { return i.id === editingId; });

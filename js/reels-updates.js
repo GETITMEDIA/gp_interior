@@ -1,9 +1,9 @@
 /**
- * GP Interiors - Compact Uniform Instagram Updates Grid (Reels + Posts)
- * - Mixed Instagram-style grid (All / Reels / Posts filters)
- * - Identical 4:5 tile dimensions for both Posts and Reels
- * - Clean Image 3 action footer bar ("View more on Instagram" + Heart/Comment/Share/Bookmark + handle)
- * - Lazy-loaded single official Instagram embed.js + graceful fallback card
+ * GP Interiors - Compact Uniform Instagram Updates Grid + Poster Lightbox
+ * - Displays Instagram Reels, Instagram Posts, AND Design Posters in one uniform 5:6 grid
+ * - All / Reels / Posts filters, exact upload order preserved
+ * - Clicking any Poster opens high-resolution Full-View Lightbox with Prev/Next navigation
+ * - Authentic Instagram action bar ("View more on Instagram" + icons + handle) on every card
  */
 (function () {
   'use strict';
@@ -16,6 +16,8 @@
   if (!rootEl) return;
 
   var dataSrc = rootEl.getAttribute('data-reels-src') || 'data/reels.json';
+  var assetPrefix = rootEl.getAttribute('data-asset-prefix') || '';
+
   var stateEl = document.getElementById('gp-reels-global-state');
   var gridWrapEl = document.getElementById('gp-latest-reels-wrap');
   var gridEl = document.getElementById('gp-latest-reels-grid');
@@ -27,17 +29,52 @@
   var loadMoreWrap = document.getElementById('gp-reels-loadmore-wrap');
   var loadMoreBtn = document.getElementById('gp-reels-loadmore-btn');
 
+  // Full-view Lightbox elements
+  var lightboxEl = document.getElementById('gp-ig-lightbox');
+  var lbTitleEl = document.getElementById('gp-ig-lb-title');
+  var lbImgEl = document.getElementById('gp-ig-lb-img');
+  var lbCounterEl = document.getElementById('gp-ig-lb-counter');
+  var lbIgLinkEl = document.getElementById('gp-ig-lb-link');
+  var lbCloseBtn = document.getElementById('gp-ig-lb-close');
+  var lbPrevBtn = document.getElementById('gp-ig-lb-prev');
+  var lbNextBtn = document.getElementById('gp-ig-lb-next');
+
   var allPublishedItems = [];
   var filteredItems = [];
+  var posterLightboxList = [];
+  var currentLightboxIndex = 0;
   var activeFilter = 'all';
   var renderedCount = 0;
   var embedScriptPromise = null;
   var lazyObserver = null;
 
-  function parseInstagramUrl(rawUrl) {
-    if (typeof rawUrl !== 'string') return null;
+  function sanitizeRelativeImage(imgPath) {
+    if (typeof imgPath !== 'string') return '';
+    var trimmed = imgPath.trim();
+    if (!trimmed || /^(javascript|data|vbscript):/i.test(trimmed)) return '';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
+    var clean = trimmed.replace(/^\/+/, '');
+    return assetPrefix + clean;
+  }
+
+  function parseInstagramEntry(entry) {
+    var imgSrc = sanitizeRelativeImage(entry && entry.image);
+    if (imgSrc) {
+      var extUrl = PROFILE_URL;
+      if (typeof entry.url === 'string' && /^https:\/\/(www\.)?instagram\.com\//i.test(entry.url.trim())) {
+        extUrl = entry.url.trim();
+      }
+      return {
+        kind: 'poster',
+        type: 'post',
+        imageSrc: imgSrc,
+        canonicalUrl: extUrl
+      };
+    }
+
+    if (!entry || typeof entry.url !== 'string') return null;
     try {
-      var parsed = new URL(rawUrl.trim());
+      var parsed = new URL(entry.url.trim());
       var host = parsed.hostname.toLowerCase();
       if (host !== 'instagram.com' && host !== 'www.instagram.com' && host !== 'm.instagram.com') {
         return null;
@@ -54,6 +91,7 @@
             var type = s === 'p' ? 'post' : 'reel';
             var pathPrefix = type === 'reel' ? 'reel' : 'p';
             return {
+              kind: 'embed',
               type: type,
               shortcode: shortcode,
               canonicalUrl: 'https://www.instagram.com/' + pathPrefix + '/' + shortcode + '/',
@@ -101,13 +139,58 @@
     return svg;
   }
 
+  /* ---------------- Full-View Lightbox Controller ---------------- */
+  function showLightboxAt(index) {
+    if (!lightboxEl || posterLightboxList.length === 0) return;
+    currentLightboxIndex = (index + posterLightboxList.length) % posterLightboxList.length;
+    var item = posterLightboxList[currentLightboxIndex];
+
+    lbImgEl.src = item.parsed.imageSrc;
+    lbImgEl.alt = item.entry.title || 'GP Interiors Design Update';
+    lbTitleEl.textContent = item.entry.title || 'GP Interiors Design Post';
+    lbCounterEl.textContent = (currentLightboxIndex + 1) + ' of ' + posterLightboxList.length + ' Design Posts';
+    if (lbIgLinkEl) {
+      lbIgLinkEl.href = item.parsed.canonicalUrl || PROFILE_URL;
+    }
+
+    var multi = posterLightboxList.length > 1;
+    if (lbPrevBtn) lbPrevBtn.hidden = !multi;
+    if (lbNextBtn) lbNextBtn.hidden = !multi;
+
+    lightboxEl.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeLightbox() {
+    if (!lightboxEl) return;
+    lightboxEl.hidden = true;
+    lbImgEl.removeAttribute('src');
+    document.body.style.overflow = '';
+  }
+
+  if (lbCloseBtn) lbCloseBtn.addEventListener('click', closeLightbox);
+  if (lbPrevBtn) lbPrevBtn.addEventListener('click', function () { showLightboxAt(currentLightboxIndex - 1); });
+  if (lbNextBtn) lbNextBtn.addEventListener('click', function () { showLightboxAt(currentLightboxIndex + 1); });
+
+  if (lightboxEl) {
+    lightboxEl.addEventListener('click', function (e) {
+      if (e.target === lightboxEl) closeLightbox();
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (!lightboxEl || lightboxEl.hidden) return;
+    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'ArrowLeft') showLightboxAt(currentLightboxIndex - 1);
+    if (e.key === 'ArrowRight') showLightboxAt(currentLightboxIndex + 1);
+  });
+
+  /* ---------------- Instagram Official Embeds ---------------- */
   function loadInstagramEmbedScriptOnce() {
     if (window.instgrm && window.instgrm.Embeds && typeof window.instgrm.Embeds.process === 'function') {
       return Promise.resolve(true);
     }
-    if (embedScriptPromise) {
-      return embedScriptPromise;
-    }
+    if (embedScriptPromise) return embedScriptPromise;
 
     embedScriptPromise = new Promise(function (resolve) {
       var existing = document.getElementById('gp-instagram-embed-script');
@@ -123,19 +206,15 @@
       script.id = 'gp-instagram-embed-script';
       script.async = true;
       script.src = 'https://www.instagram.com/embed.js';
-      script.onload = function () {
-        resolve(Boolean(window.instgrm && window.instgrm.Embeds));
-      };
-      script.onerror = function () {
-        resolve(false);
-      };
+      script.onload = function () { resolve(Boolean(window.instgrm && window.instgrm.Embeds)); };
+      script.onerror = function () { resolve(false); };
       document.body.appendChild(script);
     });
 
     return embedScriptPromise;
   }
 
-  function createFallbackCard(entry, parsedUrl, message) {
+  function createFallbackCard(entry, parsed, message) {
     var box = document.createElement('div');
     box.className = 'gp-reel-fallback-state';
 
@@ -148,7 +227,7 @@
 
     var h = document.createElement('h3');
     h.className = 'gp-reel-fallback-title';
-    h.textContent = entry.title || (parsedUrl.type === 'reel' ? 'GP Interiors Reel' : 'GP Interiors Post');
+    h.textContent = entry.title || (parsed.type === 'reel' ? 'GP Interiors Reel' : 'GP Interiors Post');
 
     var p = document.createElement('p');
     p.className = 'gp-reel-fallback-msg';
@@ -178,7 +257,7 @@
     return box;
   }
 
-  function hydrateEmbedStage(stageEl, entry, parsedUrl) {
+  function hydrateEmbedStage(stageEl, entry, parsed) {
     if (stageEl.dataset.hydrated === '1') return;
     stageEl.dataset.hydrated = '1';
 
@@ -190,11 +269,11 @@
 
     var blockquote = document.createElement('blockquote');
     blockquote.className = 'instagram-media';
-    blockquote.setAttribute('data-instgrm-permalink', parsedUrl.embedPermalink);
+    blockquote.setAttribute('data-instgrm-permalink', parsed.embedPermalink);
     blockquote.setAttribute('data-instgrm-version', '14');
 
     var anchor = document.createElement('a');
-    anchor.href = parsedUrl.canonicalUrl;
+    anchor.href = parsed.canonicalUrl;
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     anchor.textContent = 'View on Instagram';
@@ -206,7 +285,7 @@
       hostEl.classList.remove('is-pending-embed');
       hostEl.style.position = 'static';
       hostEl.textContent = '';
-      hostEl.appendChild(createFallbackCard(entry, parsedUrl, msg));
+      hostEl.appendChild(createFallbackCard(entry, parsed, msg));
     }
 
     loadInstagramEmbedScriptOnce().then(function (scriptOk) {
@@ -228,7 +307,7 @@
         var iframeRendered = hostEl.querySelector('iframe.instagram-media-rendered, iframe[src*="instagram.com"]');
         if (iframeRendered && iframeRendered.getBoundingClientRect().height > 120) {
           clearInterval(timer);
-          iframeRendered.setAttribute('title', entry.title || 'GP Interiors ' + parsedUrl.type);
+          iframeRendered.setAttribute('title', entry.title || 'GP Interiors ' + parsed.type);
           hostEl.classList.remove('is-pending-embed');
           if (loadingEl) loadingEl.remove();
           return;
@@ -241,9 +320,9 @@
     });
   }
 
-  function observeStage(stageEl, entry, parsedUrl) {
+  function observeStage(stageEl, entry, parsed) {
     if (!('IntersectionObserver' in window)) {
-      hydrateEmbedStage(stageEl, entry, parsedUrl);
+      hydrateEmbedStage(stageEl, entry, parsed);
       return;
     }
 
@@ -262,7 +341,7 @@
     }
 
     stageEl._gpHydrateFn = function () {
-      hydrateEmbedStage(stageEl, entry, parsedUrl);
+      hydrateEmbedStage(stageEl, entry, parsed);
     };
     lazyObserver.observe(stageEl);
   }
@@ -278,16 +357,25 @@
     return a;
   }
 
-  function buildInstagramActionFooter(entry, parsedUrl, uploadOrder) {
+  function buildInstagramActionFooter(entry, parsed, uploadOrder, posterIdx) {
     var bar = document.createElement('div');
     bar.className = 'gp-ig-card-bar';
 
     var viewMore = document.createElement('a');
     viewMore.className = 'gp-ig-viewmore-link';
-    viewMore.href = parsedUrl.canonicalUrl;
-    viewMore.target = '_blank';
-    viewMore.rel = 'noopener noreferrer';
-    viewMore.textContent = 'View more on Instagram';
+    if (parsed.kind === 'poster') {
+      viewMore.href = '#full-view';
+      viewMore.textContent = 'View full poster & details';
+      viewMore.addEventListener('click', function (e) {
+        e.preventDefault();
+        showLightboxAt(posterIdx);
+      });
+    } else {
+      viewMore.href = parsed.canonicalUrl;
+      viewMore.target = '_blank';
+      viewMore.rel = 'noopener noreferrer';
+      viewMore.textContent = 'View more on Instagram';
+    }
 
     var iconsRow = document.createElement('div');
     iconsRow.className = 'gp-ig-icons-row';
@@ -300,12 +388,12 @@
     var shareSvg = createSvgIcon([{ tag: 'path', attrs: { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' } }, { tag: 'polyline', attrs: { points: '16 6 12 2 8 6' } }, { tag: 'line', attrs: { x1: '12', y1: '2', x2: '12', y2: '15' } }], 20);
     var bookmarkSvg = createSvgIcon([{ tag: 'path', attrs: { d: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' } }], 20);
 
-    leftIcons.appendChild(createIconActionLink(parsedUrl.canonicalUrl, 'Like on Instagram', heartSvg));
-    leftIcons.appendChild(createIconActionLink(parsedUrl.canonicalUrl, 'Comment on Instagram', commentSvg));
-    leftIcons.appendChild(createIconActionLink(parsedUrl.canonicalUrl, 'Share on Instagram', shareSvg));
+    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Like on Instagram', heartSvg));
+    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Comment on Instagram', commentSvg));
+    leftIcons.appendChild(createIconActionLink(parsed.canonicalUrl, 'Share on Instagram', shareSvg));
 
     iconsRow.appendChild(leftIcons);
-    iconsRow.appendChild(createIconActionLink(parsedUrl.canonicalUrl, 'Save on Instagram', bookmarkSvg));
+    iconsRow.appendChild(createIconActionLink(parsed.canonicalUrl, 'Save on Instagram', bookmarkSvg));
 
     var metaRow = document.createElement('div');
     metaRow.className = 'gp-ig-handle-meta';
@@ -319,7 +407,7 @@
 
     var rightLabel = document.createElement('span');
     rightLabel.className = 'gp-ig-bar-caption';
-    rightLabel.textContent = entry.title ? entry.title : '#' + uploadOrder + ' • ' + (parsedUrl.type === 'reel' ? 'Reel' : 'Post');
+    rightLabel.textContent = entry.title ? entry.title : '#' + uploadOrder + ' \u2022 ' + (parsed.type === 'reel' ? 'Reel' : 'Post');
 
     metaRow.appendChild(handleLink);
     metaRow.appendChild(rightLabel);
@@ -332,38 +420,62 @@
 
   function buildInstagramCard(item) {
     var entry = item.entry;
-    var parsedUrl = item.parsedUrl;
+    var parsed = item.parsed;
 
     var card = document.createElement('article');
     card.className = 'gp-reel-card';
-    card.setAttribute('data-type', parsedUrl.type);
+    card.setAttribute('data-type', parsed.type);
+    card.setAttribute('data-kind', parsed.kind);
     card.setAttribute('data-id', entry.id);
 
-    // Uniform 4:5 Media Window (equal size for Posts & Reels)
     var stage = document.createElement('div');
     stage.className = 'gp-reel-media-stage';
 
     var cornerBadge = document.createElement('span');
     cornerBadge.className = 'gp-reel-corner-badge';
     var cornerIcon = document.createElement('i');
-    cornerIcon.className = parsedUrl.type === 'reel' ? 'fa fa-play' : 'fa fa-clone';
+    cornerIcon.className = parsed.type === 'reel' ? 'fa fa-play' : 'fa fa-clone';
     cornerIcon.setAttribute('aria-hidden', 'true');
     var cornerLabel = document.createElement('span');
-    cornerLabel.textContent = parsedUrl.type === 'reel' ? 'Reel' : 'Post';
+    cornerLabel.textContent = parsed.type === 'reel' ? 'Reel' : 'Post';
     cornerBadge.appendChild(cornerIcon);
     cornerBadge.appendChild(cornerLabel);
     stage.appendChild(cornerBadge);
 
-    stage.appendChild(createLoadingBox());
-    var host = document.createElement('div');
-    host.className = 'gp-reel-embed-host';
-    stage.appendChild(host);
-    observeStage(stage, entry, parsedUrl);
+    var posterIdx = -1;
+    if (parsed.kind === 'poster') {
+      posterIdx = posterLightboxList.indexOf(item);
+      var posterBtn = document.createElement('button');
+      posterBtn.type = 'button';
+      posterBtn.className = 'gp-poster-stage-btn';
+      posterBtn.setAttribute('aria-label', 'View full poster: ' + (entry.title || 'GP Interiors'));
+      posterBtn.addEventListener('click', function () {
+        showLightboxAt(posterIdx);
+      });
+
+      var img = document.createElement('img');
+      img.className = 'gp-poster-img';
+      img.src = parsed.imageSrc;
+      img.alt = entry.title || 'GP Interiors Design Update';
+      img.loading = 'lazy';
+
+      var zoomPill = document.createElement('span');
+      zoomPill.className = 'gp-poster-zoom-pill';
+      zoomPill.textContent = '\u2922 Full View';
+
+      posterBtn.appendChild(img);
+      posterBtn.appendChild(zoomPill);
+      stage.appendChild(posterBtn);
+    } else {
+      stage.appendChild(createLoadingBox());
+      var host = document.createElement('div');
+      host.className = 'gp-reel-embed-host';
+      stage.appendChild(host);
+      observeStage(stage, entry, parsed);
+    }
+
     card.appendChild(stage);
-
-    // Identical Instagram Image 3 Footer Bar across ALL Posts & Reels
-    card.appendChild(buildInstagramActionFooter(entry, parsedUrl, item.uploadOrder));
-
+    card.appendChild(buildInstagramActionFooter(entry, parsed, item.uploadOrder, posterIdx));
     return card;
   }
 
@@ -428,9 +540,9 @@
     }
 
     if (filterName === 'reel') {
-      filteredItems = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'reel'; });
+      filteredItems = allPublishedItems.filter(function (i) { return i.parsed.type === 'reel'; });
     } else if (filterName === 'post') {
-      filteredItems = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'post'; });
+      filteredItems = allPublishedItems.filter(function (i) { return i.parsed.type === 'post'; });
     } else {
       filteredItems = allPublishedItems.slice();
     }
@@ -459,7 +571,7 @@
     if (orderNoteEl) {
       orderNoteEl.textContent =
         filterName === 'all'
-          ? 'Showing ' + filteredItems.length + ' mixed Reels & Posts in upload order'
+          ? 'Showing ' + filteredItems.length + ' mixed Reels & Posts'
           : 'Showing ' + filteredItems.length + ' ' + (filterName === 'reel' ? 'Reels' : 'Posts');
     }
 
@@ -471,27 +583,28 @@
     var items = [];
     rawArray.forEach(function (entry, idx) {
       if (!entry || entry.published === false) return;
-      var parsedUrl = parseInstagramUrl(entry.url);
-      if (!parsedUrl) return;
+      var parsed = parseInstagramEntry(entry);
+      if (!parsed) return;
       items.push({
         uploadOrder: items.length + 1,
         entry: {
           id: sanitizeText(entry.id, 'ig-' + String(idx + 1).padStart(3, '0')),
-          url: parsedUrl.canonicalUrl,
-          type: parsedUrl.type,
+          url: parsed.canonicalUrl,
+          image: entry.image || '',
+          type: parsed.type,
           title: sanitizeText(entry.title, ''),
           date: sanitizeText(entry.date, ''),
           published: true
         },
-        parsedUrl: parsedUrl
+        parsed: parsed
       });
     });
     return items;
   }
 
   function updateFilterCounters() {
-    var reelsTotal = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'reel'; }).length;
-    var postsTotal = allPublishedItems.filter(function (i) { return i.parsedUrl.type === 'post'; }).length;
+    var reelsTotal = allPublishedItems.filter(function (i) { return i.parsed.type === 'reel'; }).length;
+    var postsTotal = allPublishedItems.filter(function (i) { return i.parsed.type === 'post'; }).length;
     if (countAllEl) countAllEl.textContent = String(allPublishedItems.length);
     if (countReelsEl) countReelsEl.textContent = String(reelsTotal);
     if (countPostsEl) countPostsEl.textContent = String(postsTotal);
@@ -499,6 +612,7 @@
 
   function loadDataArray(rawArray) {
     allPublishedItems = normalizeData(rawArray);
+    posterLightboxList = allPublishedItems.filter(function (i) { return i.parsed.kind === 'poster'; });
     updateFilterCounters();
     applyFilter(activeFilter);
   }
