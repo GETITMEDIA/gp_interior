@@ -35,22 +35,25 @@
                 mode: 'desktop',
                 lerp: 1,            // Immediate 1:1 desktop scroll response (unchanged)
                 maxFrameRatio: 1,   // Full 240-frame walkthrough
+                finishAtRatio: 1,   // Completes right as next section meets bottom edge
                 preloadStep: 5
             };
         }
         if (width >= TABLET_MIN) {
             return {
                 mode: 'tablet',
-                lerp: 0.12,         // Slightly slower, silky momentum easing
-                maxFrameRatio: 0.72,// Balanced tablet walkthrough distance (~173 frames)
+                lerp: 0.25,         // Responsive smooth easing without lagging behind scroll
+                maxFrameRatio: 1,   // Full 240-frame walkthrough (Entrance -> Living -> Kitchen -> Bedroom)
+                finishAtRatio: 0.84,// Completes cleanly before trust band rises over viewport
                 preloadStep: 3
             };
         }
         return {
             mode: 'mobile',
-            lerp: 0.08,             // Slower, dampened smoothing for fluid touch scroll
-            maxFrameRatio: 0.55,    // Reduced movement (~132 frames) for smooth performance
-            preloadStep: 2
+            lerp: 0.24,             // Smooth damped easing that completes cleanly before trust band rises
+            maxFrameRatio: 1,       // Full 240-frame walkthrough
+            finishAtRatio: 0.78,    // Finish all 240 frames ~22% before #gp-trust-band rises from bottom
+            preloadStep: 3
         };
     }
 
@@ -188,7 +191,7 @@
         // Priority 3: Fill intermediate frames gently when idle for zero stepping on slow mobile scroll
         setTimeout(function () {
             let i = 1;
-            const batchSize = activeProfile.mode === 'mobile' ? 8 : 12;
+            const batchSize = 14;
 
             function loadBatch() {
                 let count = 0;
@@ -201,14 +204,14 @@
                 }
                 if (i < maxFrameCount) {
                     if (window.requestIdleCallback) {
-                        window.requestIdleCallback(loadBatch, { timeout: 250 });
+                        window.requestIdleCallback(loadBatch, { timeout: 150 });
                     } else {
-                        setTimeout(loadBatch, 35);
+                        setTimeout(loadBatch, 20);
                     }
                 }
             }
             loadBatch();
-        }, 200);
+        }, 100);
     }
 
     function applyProgress(progressValue) {
@@ -264,7 +267,8 @@
             return;
         }
 
-        targetProgress = Math.max(0, Math.min(1, Math.max(0, -rect.top) / totalScrollable));
+        const frameTrackDistance = Math.max(1, totalScrollable * (activeProfile.finishAtRatio || 1));
+        targetProgress = Math.max(0, Math.min(1, Math.max(0, -rect.top) / frameTrackDistance));
 
         if (activeProfile.lerp >= 1) {
             // Desktop: exact direct 1:1 frame scrubbing speed unchanged

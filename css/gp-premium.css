@@ -5501,11 +5501,16 @@ body.mobile-menu-visible .gp-floating-actions {
     padding: 10px 15px !important;
     gap: 6px !important;
   }
+  .gp-trust-item {
+    padding: 14px 12px !important;
+    min-width: 0 !important;
+  }
   .gp-trust-value {
-    font-size: 22px !important;
+    font-size: clamp(17.5px, 4.9vw, 22px) !important;
+    overflow-wrap: break-word !important;
   }
   .gp-trust-label {
-    font-size: 11px !important;
+    font-size: 10.5px !important;
   }
   .gp-cta-box h2,
   .gp-cta-headline {

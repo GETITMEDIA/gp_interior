@@ -131,7 +131,7 @@ html, body {
 @media (min-width: 768px) and (max-width: 991px) {
     .hero-walkthrough-desktop {
         display: block !important;
-        height: 245vh; /* Balanced tablet scroll travel */
+        height: 260vh; /* Tablet runway so all frames finish before next section rises */
     }
     .hero-sticky-pin {
         display: block !important;
@@ -144,20 +144,20 @@ html, body {
 @media (max-width: 767px) {
     .hero-walkthrough-desktop {
         display: block !important;
-        height: 185vh; /* Reduced vertical movement for smooth mobile touch scroll */
+        height: 225vh; /* Smooth mobile runway + buffer so frames complete before Trust band covers viewport */
     }
     .hero-sticky-pin {
         display: block !important;
     }
     .hero-progress-fill {
-        transition: width 0.1s ease-out;
+        transition: width 0.08s ease-out;
     }
 }
 
 /* Landscape compact screens (short viewport height) */
 @media (max-width: 991px) and (orientation: landscape) {
     .hero-walkthrough-desktop {
-        height: 200vh;
+        height: 230vh;
     }
 }
 
