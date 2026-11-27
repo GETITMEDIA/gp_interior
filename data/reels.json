@@ -5,7 +5,9 @@
     "type": "reel",
     "title": "Modern UPVC Wardrobe Showcase",
     "date": "2026-11-27",
-    "published": true
+    "published": true,
+    "sortOrder": 1,
+    "createdAt": "2026-11-27T11:00:00.000Z"
   },
   {
     "id": "ig-002",
@@ -13,7 +15,9 @@
     "type": "reel",
     "title": "Exterior & Gate Walkthrough",
     "date": "2026-11-27",
-    "published": true
+    "published": true,
+    "sortOrder": 2,
+    "createdAt": "2026-11-27T10:59:00.000Z"
   },
   {
     "id": "ig-003",
@@ -21,7 +25,9 @@
     "type": "reel",
     "title": "Site Progress Walkthrough",
     "date": "2026-11-27",
-    "published": true
+    "published": true,
+    "sortOrder": 3,
+    "createdAt": "2026-11-27T10:58:00.000Z"
   },
   {
     "id": "ig-004",
@@ -30,7 +36,9 @@
     "type": "post",
     "title": "Modern UPVC Modular Kitchen Design",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 4,
+    "createdAt": "2026-11-27T10:57:00.000Z"
   },
   {
     "id": "ig-005",
@@ -39,7 +47,9 @@
     "type": "post",
     "title": "Master Bedroom UPVC Hydraulic Storage Bed",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 5,
+    "createdAt": "2026-11-27T10:56:00.000Z"
   },
   {
     "id": "ig-006",
@@ -48,7 +58,9 @@
     "type": "post",
     "title": "PVC Pooja Room Mandir Unit",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 6,
+    "createdAt": "2026-11-27T10:55:00.000Z"
   },
   {
     "id": "ig-007",
@@ -57,7 +69,9 @@
     "type": "post",
     "title": "Teal Blue UPVC Sliding Wardrobe Cupboard",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 7,
+    "createdAt": "2026-11-27T10:54:00.000Z"
   },
   {
     "id": "ig-008",
@@ -66,7 +80,9 @@
     "type": "post",
     "title": "Modern UPVC Cupboard & TV Showcase",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 8,
+    "createdAt": "2026-11-27T10:53:00.000Z"
   },
   {
     "id": "ig-009",
@@ -75,7 +91,9 @@
     "type": "post",
     "title": "Decorative UPVC Living Space Partition",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 9,
+    "createdAt": "2026-11-27T10:52:00.000Z"
   },
   {
     "id": "ig-010",
@@ -84,7 +102,9 @@
     "type": "post",
     "title": "Modern Stylish PVC Interior & Exterior Doors",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 10,
+    "createdAt": "2026-11-27T10:51:00.000Z"
   },
   {
     "id": "ig-011",
@@ -93,7 +113,9 @@
     "type": "post",
     "title": "Teal Blue UPVC Modular Kitchen Cabinets",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 11,
+    "createdAt": "2026-11-27T10:50:00.000Z"
   },
   {
     "id": "ig-012",
@@ -102,7 +124,9 @@
     "type": "post",
     "title": "Custom PVC Pooja Mandir Installation",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 12,
+    "createdAt": "2026-11-27T10:49:00.000Z"
   },
   {
     "id": "ig-013",
@@ -111,7 +135,9 @@
     "type": "post",
     "title": "Textured UPVC Wardrobe Cupboard Design",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 13,
+    "createdAt": "2026-11-27T10:48:00.000Z"
   },
   {
     "id": "ig-014",
@@ -120,7 +146,9 @@
     "type": "post",
     "title": "Smart UPVC TV Unit & Wall Paneling",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 14,
+    "createdAt": "2026-11-27T10:47:00.000Z"
   },
   {
     "id": "ig-015",
@@ -129,7 +157,9 @@
     "type": "post",
     "title": "White & Yellow uPVC Modular Kitchen",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 15,
+    "createdAt": "2026-11-27T10:46:00.000Z"
   },
   {
     "id": "ig-016",
@@ -138,7 +168,9 @@
     "type": "post",
     "title": "Durable White UPVC Casement Windows",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 16,
+    "createdAt": "2026-11-27T10:45:00.000Z"
   },
   {
     "id": "ig-017",
@@ -147,7 +179,9 @@
     "type": "post",
     "title": "Weatherproof uPVC Sliding Windows & Doors",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 17,
+    "createdAt": "2026-11-27T10:44:00.000Z"
   },
   {
     "id": "ig-018",
@@ -156,7 +190,9 @@
     "type": "post",
     "title": "Wooden Finish Modular Kitchen Design",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 18,
+    "createdAt": "2026-11-27T10:43:00.000Z"
   },
   {
     "id": "ig-019",
@@ -165,6 +201,8 @@
     "type": "post",
     "title": "Open Concept Island Kitchen Counter",
     "date": "2026-11-13",
-    "published": true
+    "published": true,
+    "sortOrder": 19,
+    "createdAt": "2026-11-27T10:42:00.000Z"
   }
 ]

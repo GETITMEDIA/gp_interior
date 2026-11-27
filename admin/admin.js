@@ -128,6 +128,38 @@
     return 'ig-' + String(maxNum + 1).padStart(3, '0');
   }
 
+  function normalizeSortOrder(arr) {
+    arr.forEach(function (item, idx) {
+      item.sortOrder = idx + 1;
+      if (!item.createdAt) {
+        item.createdAt = new Date().toISOString();
+      }
+    });
+    return arr;
+  }
+
+  function sortItemsCanonical(arr) {
+    return arr
+      .map(function (item, idx) { return { item: item, idx: idx }; })
+      .sort(function (a, b) {
+        var aHasOrder = Number.isFinite(Number(a.item.sortOrder));
+        var bHasOrder = Number.isFinite(Number(b.item.sortOrder));
+        if (aHasOrder && bHasOrder && Number(a.item.sortOrder) !== Number(b.item.sortOrder)) {
+          return Number(a.item.sortOrder) - Number(b.item.sortOrder);
+        }
+        if (aHasOrder !== bHasOrder) {
+          return aHasOrder ? -1 : 1;
+        }
+        var aTs = Date.parse(a.item.createdAt || '');
+        var bTs = Date.parse(b.item.createdAt || '');
+        if (Number.isFinite(aTs) && Number.isFinite(bTs) && bTs !== aTs) {
+          return bTs - aTs;
+        }
+        return a.idx - b.idx;
+      })
+      .map(function (wrap) { return wrap.item; });
+  }
+
   function validateAndNormalizeArray(arr) {
     if (!Array.isArray(arr)) throw new Error('JSON must be an array.');
     var normalized = [];
@@ -144,6 +176,9 @@
       if (seen.has(id)) id = id + '-' + (idx + 1);
       seen.add(id);
 
+      var sortOrderVal = Number.isFinite(Number(entry.sortOrder)) ? Number(entry.sortOrder) : null;
+      var createdAtVal = sanitizePlainText(entry.createdAt, '');
+
       if (imgPath) {
         normalized.push({
           id: id,
@@ -152,7 +187,9 @@
           type: 'post',
           title: sanitizePlainText(entry.title, '').slice(0, 120),
           date: sanitizePlainText(entry.date, todayIsoDate()),
-          published: entry.published === undefined ? true : Boolean(entry.published)
+          published: entry.published === undefined ? true : Boolean(entry.published),
+          sortOrder: sortOrderVal,
+          createdAt: createdAtVal
         });
         return;
       }
@@ -166,11 +203,13 @@
         type: parsedUrl.type,
         title: sanitizePlainText(entry.title, '').slice(0, 120),
         date: sanitizePlainText(entry.date, todayIsoDate()),
-        published: entry.published === undefined ? true : Boolean(entry.published)
+        published: entry.published === undefined ? true : Boolean(entry.published),
+        sortOrder: sortOrderVal,
+        createdAt: createdAtVal
       });
     });
 
-    return normalized;
+    return normalizeSortOrder(sortItemsCanonical(normalized));
   }
 
   /* ---------------- Elements ---------------- */
@@ -566,16 +605,19 @@
       }
       showToast('Updated item and synced to Updates page!');
     } else {
-      // Preserve exact upload order (appends at end: #1, #2, #3...)
-      state.items.push({
+      // Insert newest upload at #1 (top of feed & beginning of JSON array)
+      state.items.unshift({
         id: nextItemId(),
         url: parsed.canonicalUrl,
         type: parsed.type,
         title: title,
         date: todayIsoDate(),
-        published: isPublished
+        published: isPublished,
+        sortOrder: 1,
+        createdAt: new Date().toISOString()
       });
-      showToast('Saved & published ' + parsed.type.toUpperCase() + ' #' + state.items.length + '!');
+      normalizeSortOrder(state.items);
+      showToast('Added ' + parsed.type.toUpperCase() + ' at #1 (newest first)!');
     }
 
     state.dirty = true;
@@ -589,6 +631,7 @@
 
   /* ---------------- Manage List & Upload Order ---------------- */
   async function commitMutation(toastText) {
+    normalizeSortOrder(state.items);
     state.dirty = true;
     syncAllUi();
     if (state.fileHandle) {
@@ -604,7 +647,7 @@
     if (nextIdx < 0 || nextIdx >= state.items.length) return;
     var moved = state.items.splice(idx, 1)[0];
     state.items.splice(nextIdx, 0, moved);
-    commitMutation('Updated upload order (#' + (nextIdx + 1) + ').');
+    commitMutation('Moved item to #' + (nextIdx + 1) + '.');
   }
 
   adminFilterTabs.addEventListener('click', function (e) {

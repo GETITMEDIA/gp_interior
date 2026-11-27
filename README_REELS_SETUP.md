@@ -14,7 +14,7 @@ Pure static **HTML5 + CSS3 + Vanilla JS + `data/reels.json`** — no Node.js ser
 1. Open `/admin/` and unlock with your passcode.
 2. Paste any public Instagram **Reel** (`https://www.instagram.com/reel/...`) or **Post** (`https://www.instagram.com/p/...`) URL.
 3. Click **Save & Publish**.
-   - Items stay in your **exact upload order** (`#1`, `#2`, `#3`...), and you can drag-and-drop or click `▲` / `▼` to reorder anytime.
+   - **Newest-First Ordering:** Every newly added Reel or Post is inserted at `#1` (`sortOrder: 1`, top of the list and Updates page), pushing older items down (`#2`, `#3`...), even when multiple items share the same date (`createdAt` timestamp tracks exact order). Drag-and-drop or `▲` / `▼` reorders cleanly anytime.
    - Changes sync immediately to `/updates/` / `update.html` in your browser preview.
    - On desktop Chrome/Edge, click **Connect & Auto-Save `data/reels.json`** once to automatically overwrite the real `data/reels.json` file on disk every time you save/edit/delete/reorder. Or click **Download `reels.json`** to upload into `data/reels.json` on your web server.
 4. On `/updates/` (`update.html`), visitors see:

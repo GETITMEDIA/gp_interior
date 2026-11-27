@@ -571,8 +571,8 @@
     if (orderNoteEl) {
       orderNoteEl.textContent =
         filterName === 'all'
-          ? 'Showing ' + filteredItems.length + ' mixed Reels & Posts'
-          : 'Showing ' + filteredItems.length + ' ' + (filterName === 'reel' ? 'Reels' : 'Posts');
+          ? 'Showing ' + filteredItems.length + ' mixed Reels & Posts (newest first)'
+          : 'Showing ' + filteredItems.length + ' ' + (filterName === 'reel' ? 'Reels' : 'Posts') + ' (newest first)';
     }
 
     renderNextBatch();
@@ -580,20 +580,46 @@
 
   function normalizeData(rawArray) {
     if (!Array.isArray(rawArray)) return [];
+    var indexed = rawArray.map(function (entry, idx) {
+      return { entry: entry, idx: idx };
+    });
+
+    indexed.sort(function (a, b) {
+      var aEntry = a.entry || {};
+      var bEntry = b.entry || {};
+      var aHasOrder = Number.isFinite(Number(aEntry.sortOrder));
+      var bHasOrder = Number.isFinite(Number(bEntry.sortOrder));
+      if (aHasOrder && bHasOrder && Number(aEntry.sortOrder) !== Number(bEntry.sortOrder)) {
+        return Number(aEntry.sortOrder) - Number(bEntry.sortOrder);
+      }
+      if (aHasOrder !== bHasOrder) {
+        return aHasOrder ? -1 : 1;
+      }
+      var aTs = Date.parse(aEntry.createdAt || '');
+      var bTs = Date.parse(bEntry.createdAt || '');
+      if (Number.isFinite(aTs) && Number.isFinite(bTs) && bTs !== aTs) {
+        return bTs - aTs;
+      }
+      return a.idx - b.idx;
+    });
+
     var items = [];
-    rawArray.forEach(function (entry, idx) {
+    indexed.forEach(function (pair) {
+      var entry = pair.entry;
       if (!entry || entry.published === false) return;
       var parsed = parseInstagramEntry(entry);
       if (!parsed) return;
       items.push({
         uploadOrder: items.length + 1,
         entry: {
-          id: sanitizeText(entry.id, 'ig-' + String(idx + 1).padStart(3, '0')),
+          id: sanitizeText(entry.id, 'ig-' + String(pair.idx + 1).padStart(3, '0')),
           url: parsed.canonicalUrl,
           image: entry.image || '',
           type: parsed.type,
           title: sanitizeText(entry.title, ''),
           date: sanitizeText(entry.date, ''),
+          sortOrder: Number.isFinite(Number(entry.sortOrder)) ? Number(entry.sortOrder) : null,
+          createdAt: sanitizeText(entry.createdAt, ''),
           published: true
         },
         parsed: parsed
