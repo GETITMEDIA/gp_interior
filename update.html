@@ -269,6 +269,7 @@
 <link href="css/style.css" rel="stylesheet">
 <link href="css/responsive.css" rel="stylesheet">
 <link href="css/gp-premium.css" rel="stylesheet">
+<link href="css/reels-updates.css" rel="stylesheet">
 
 <link rel="shortcut icon" href="images/fav_icon.png" type="image/png">
 <link rel="icon" href="images/fav_icon.png" type="image/png">
@@ -479,6 +480,52 @@
 		</div>
 	</section>
 	<!-- End Page Title -->
+
+	<!-- Dynamic Instagram Reels Updates Showcase -->
+	<main id="gp-updates-reels-root" class="gp-reels-section" data-reels-src="data/reels.json" aria-labelledby="gp-reels-main-title">
+		<div class="container auto-container">
+			<div class="gp-reels-topbar">
+				<div>
+					<span class="gp-reels-eyebrow">Official Reels &bull; @gp_interiors_pondy</span>
+					<h2 id="gp-reels-main-title" class="gp-reels-heading">Latest Interior Project Reels</h2>
+					<p class="gp-reels-subheading">Watch walkthroughs of our finished UPVC kitchens, wardrobes, false ceilings, and residential handovers across Pondicherry.</p>
+				</div>
+				<div class="gp-reels-profile-actions">
+					<a href="https://www.instagram.com/gp_interiors_pondy/" target="_blank" rel="noopener noreferrer" class="gp-reels-handle-pill">
+						<i class="fa fa-instagram" aria-hidden="true"></i>
+						<span>@gp_interiors_pondy</span>
+					</a>
+					<a href="https://www.instagram.com/gp_interiors_pondy/" target="_blank" rel="noopener noreferrer" class="gp-reels-follow-btn">
+						<i class="fa fa-plus-circle" aria-hidden="true"></i>
+						<span>Follow on Instagram</span>
+					</a>
+				</div>
+			</div>
+
+			<div id="gp-reels-global-state" aria-live="polite" hidden></div>
+
+			<!-- Featured Reel Spotlight -->
+			<section id="gp-featured-reel-wrap" class="gp-featured-wrap" aria-label="Featured Instagram Reel" hidden>
+				<div class="gp-reels-subhead">
+					<h3>Featured Reel</h3>
+				</div>
+				<div id="gp-featured-reel-slot"></div>
+			</section>
+
+			<!-- Latest Reels Responsive Grid (3 / 2 / 1 columns) -->
+			<section id="gp-latest-reels-wrap" aria-label="Latest Instagram Reels" hidden>
+				<div class="gp-reels-subhead">
+					<h3>Latest Reels</h3>
+					<span id="gp-latest-reels-count" class="gp-reels-count-tag"></span>
+				</div>
+				<div id="gp-latest-reels-grid" class="gp-reels-grid"></div>
+				<div id="gp-reels-loadmore-wrap" class="gp-reels-pagination" hidden>
+					<button type="button" id="gp-reels-loadmore-btn" class="gp-reels-loadmore-btn">Load More Reels</button>
+				</div>
+			</section>
+		</div>
+	</main>
+	<!-- End Dynamic Instagram Reels Showcase -->
 	
 	
 	<!-- About Section -->
@@ -824,6 +871,7 @@
 <script src="js/paroller.js"></script>
 <script src="js/script.js"></script>
 <script src="js/gp-premium.js"></script>
+<script src="js/reels-updates.js"></script>
 
 </body>
 

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "reel-001",
+    "url": "https://www.instagram.com/reel/Dfb1By4o-oI/",
+    "title": "Modern Home Interior Walkthrough — GP Interiors Pondy",
+    "description": "Custom UPVC cabinetry, seamless loft storage, and warm lighting finished cleanly for coastal Pondicherry homes.",
+    "date": "2026-11-27",
+    "featured": true,
+    "published": true
+  },
+  {
+    "id": "reel-002",
+    "url": "https://www.instagram.com/reel/DfHO9upIP-R/",
+    "title": "Modular Kitchen & Wardrobe Transformation",
+    "description": "Waterproof, termite-resistant UPVC and PVC kitchen & bedroom solutions crafted in our Moolakulam unit.",
+    "date": "2026-11-20",
+    "featured": false,
+    "published": true
+  },
+  {
+    "id": "reel-003",
+    "url": "https://www.instagram.com/reel/SAMPLE_REEL_03/",
+    "title": "Minimalist Pooja Mandir & TV Showcase Update",
+    "description": "Sample Reel entry demonstrating clean fallback preview linking directly to Instagram when an embed is restricted.",
+    "date": "2026-11-15",
+    "featured": false,
+    "published": true
+  },
+  {
+    "id": "reel-004",
+    "url": "https://www.instagram.com/reel/SAMPLE_REEL_04/",
+    "title": "PVC False Ceiling & Ambient Lighting Tour",
+    "description": "Sample Reel entry showing crisp multi-column layout across mobile, tablet, and desktop views.",
+    "date": "2026-11-10",
+    "featured": false,
+    "published": true
+  }
+]

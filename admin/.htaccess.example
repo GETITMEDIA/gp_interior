@@ -1,0 +1,11 @@
+# Apache / Hostinger Production Protection for /admin
+# Rename to .htaccess inside /admin and configure AuthUserFile to a .htpasswd path OUTSIDE public_html
+
+AuthType Basic
+AuthName "GP Interiors Admin Restricted Area"
+AuthUserFile /home/your_username/.htpasswd_gpadmin
+Require valid-user
+
+<Files "admin-access.json">
+    Require valid-user
+</Files>
