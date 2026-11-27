@@ -1,7 +1,9 @@
 /**
- * GP Interior - Pure Architectural Walkthrough Engine
- * - Desktop (>= 992px): Fixed Fullscreen 100vh Canvas Scroll-Scrubbing (240 WebP frames, zero text overlays)
- * - Mobile & Tablet (< 992px): Pure Fullscreen Autoplay Looping Video
+ * GP Interior - Responsive Architectural Walkthrough Engine
+ * - Desktop (>= 992px): Unchanged 1:1 Canvas Scroll-Scrubbing across 240 frames
+ * - Tablet (768px - 991px): Slightly slower, smoothly eased Canvas Scroll-Scrubbing
+ * - Mobile (< 768px): Slower, ultra-smooth Canvas Scroll-Scrubbing with reduced frame movement
+ * - Honors prefers-reduced-motion cleanly
  */
 
 (function () {
@@ -9,31 +11,68 @@
 
     const TOTAL_FRAMES = 240;
     const FRAME_DIR = 'hero_bg/frames/';
-    const BREAKPOINT = 992;
+    const TABLET_MIN = 768;
+    const DESKTOP_MIN = 992;
 
     // Elements
-    const desktopSection = document.getElementById('hero-desktop-section');
+    const heroSection = document.getElementById('hero-desktop-section');
     const stickyPin = document.getElementById('hero-sticky-pin');
     const canvas = document.getElementById('hero-canvas');
     const ctx = canvas ? canvas.getContext('2d', { alpha: false }) : null;
     const progressFill = document.getElementById('hero-progress-fill');
     const mobileVideo = document.getElementById('hero-mobile-video');
 
+    if (!heroSection || !stickyPin || !canvas || !ctx) return;
+
+    // Reduced-motion media query
+    const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    let prefersReducedMotion = motionQuery ? motionQuery.matches : false;
+
+    // Viewport-calibrated animation profiles
+    function getProfile(width) {
+        if (width >= DESKTOP_MIN) {
+            return {
+                mode: 'desktop',
+                lerp: 1,           // Immediate 1:1 desktop scroll response (unchanged)
+                maxFrameRatio: 1,  // Full 240-frame walkthrough
+                preloadStep: 5
+            };
+        }
+        if (width >= TABLET_MIN) {
+            return {
+                mode: 'tablet',
+                lerp: 0.12,         // Slightly slower, silky momentum easing
+                maxFrameRatio: 0.72,// Calibrated tablet walkthrough distance (~173 frames)
+                preloadStep: 3
+            };
+        }
+        return {
+            mode: 'mobile',
+            lerp: 0.08,             // Slower, dampened smoothing to prevent touch jumpiness
+            maxFrameRatio: 0.44,    // Reduced movement (~106 frames) for smooth mobile perf
+            preloadStep: 3
+        };
+    }
+
     // State
     const images = new Array(TOTAL_FRAMES);
     const loadedIndices = new Set();
     let currentRenderedIndex = -1;
-    let isTicking = false;
-    let isDesktop = window.innerWidth >= BREAKPOINT;
+    let targetProgress = 0;
+    let smoothedProgress = 0;
+    let rafId = null;
+    let scrollTicking = false;
+    let activeProfile = getProfile(window.innerWidth);
+    let lastCanvasWidth = 0;
+    let lastCanvasHeight = 0;
 
-    // Helper: generate frame path (frame_0001.webp - frame_0240.webp)
     function getFrameSrc(index) {
         const frameNum = String(index + 1).padStart(4, '0');
         return FRAME_DIR + 'frame_' + frameNum + '.webp';
     }
 
-    // Load individual frame
     function loadFrame(index, callback) {
+        if (index < 0 || index >= TOTAL_FRAMES) return;
         if (images[index] && images[index].complete) {
             if (callback) callback(images[index]);
             return;
@@ -46,19 +85,14 @@
             loadedIndices.add(index);
             if (callback) callback(img);
         };
-        img.onerror = function () {
-            // Silently recover
-        };
+        img.onerror = function () {};
     }
 
-    // Get closest loaded frame to prevent any blank frames
     function getClosestLoadedImage(targetIndex) {
         if (loadedIndices.has(targetIndex)) {
             return images[targetIndex];
         }
-        if (loadedIndices.size === 0) {
-            return null;
-        }
+        if (loadedIndices.size === 0) return null;
 
         let closestIndex = -1;
         let minDiff = Infinity;
@@ -72,15 +106,13 @@
         return closestIndex !== -1 ? images[closestIndex] : null;
     }
 
-    // Render image to canvas with cover fit (aspect ratio preserved)
     function renderFrame(targetIndex) {
-        if (!ctx || !canvas) return;
-
         const imgToDraw = getClosestLoadedImage(targetIndex);
-        if (!imgToDraw) return;
+        if (!imgToDraw || !imgToDraw.width || !imgToDraw.height) return;
 
         const canvasWidth = canvas.width;
         const canvasHeight = canvas.height;
+        if (!canvasWidth || !canvasHeight) return;
 
         const imgRatio = imgToDraw.width / imgToDraw.height;
         const canvasRatio = canvasWidth / canvasHeight;
@@ -103,13 +135,23 @@
         currentRenderedIndex = targetIndex;
     }
 
-    // Resize canvas to match window with DPR scaling
-    function resizeCanvas() {
-        if (!canvas) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function resizeCanvas(force) {
+        const dpr = Math.min(window.devicePixelRatio || 1, activeProfile.mode === 'mobile' ? 1.5 : 2);
         const rect = canvas.getBoundingClientRect();
-        canvas.width = Math.floor(rect.width * dpr);
-        canvas.height = Math.floor(rect.height * dpr);
+        const nextW = Math.floor(rect.width * dpr);
+        const nextH = Math.floor(rect.height * dpr);
+
+        if (!nextW || !nextH) return;
+
+        // Avoid canvas reallocation jitter from mobile URL bar collapse when width is unchanged
+        if (!force && activeProfile.mode !== 'desktop' && nextW === lastCanvasWidth && Math.abs(nextH - lastCanvasHeight) < 150) {
+            return;
+        }
+
+        canvas.width = nextW;
+        canvas.height = nextH;
+        lastCanvasWidth = nextW;
+        lastCanvasHeight = nextH;
 
         if (currentRenderedIndex >= 0) {
             renderFrame(currentRenderedIndex);
@@ -118,39 +160,45 @@
         }
     }
 
-    // Progressive background preloader
     function startPreloading() {
-        // Priority 1: First frame (immediate display)
+        const maxFrameCount = prefersReducedMotion
+            ? 1
+            : Math.max(1, Math.round(TOTAL_FRAMES * activeProfile.maxFrameRatio));
+        const step = activeProfile.preloadStep;
+
+        // Priority 1: Immediate opening frame
         loadFrame(0, function () {
-            if (isDesktop && currentRenderedIndex === -1) {
+            if (currentRenderedIndex === -1) {
                 renderFrame(0);
             }
         });
 
-        // Priority 2: Keyframes across the sequence (every 5th frame)
-        const step = 5;
-        for (let i = step; i < TOTAL_FRAMES; i += step) {
+        if (prefersReducedMotion) return;
+
+        // Priority 2: Keyframes across device-calibrated frame span
+        for (let i = step; i < maxFrameCount; i += step) {
             loadFrame(i);
         }
 
-        // Priority 3: Remaining intermediate frames in idle batches
+        // Priority 3: Fill intermediate frames gently when idle
         setTimeout(function () {
             let i = 1;
+            const batchSize = activeProfile.mode === 'mobile' ? 6 : 12;
+
             function loadBatch() {
-                const batchSize = 12;
                 let count = 0;
-                while (i < TOTAL_FRAMES && count < batchSize) {
+                while (i < maxFrameCount && count < batchSize) {
                     if (!loadedIndices.has(i)) {
                         loadFrame(i);
                         count++;
                     }
                     i++;
                 }
-                if (i < TOTAL_FRAMES) {
+                if (i < maxFrameCount) {
                     if (window.requestIdleCallback) {
-                        window.requestIdleCallback(loadBatch, { timeout: 200 });
+                        window.requestIdleCallback(loadBatch, { timeout: 250 });
                     } else {
-                        setTimeout(loadBatch, 30);
+                        setTimeout(loadBatch, 40);
                     }
                 }
             }
@@ -158,89 +206,113 @@
         }, 250);
     }
 
-    // Scroll listener: compute progress and render corresponding frame
-    function onScroll() {
-        if (!isDesktop || !desktopSection || !stickyPin) return;
-
-        const rect = desktopSection.getBoundingClientRect();
-        const totalScrollable = rect.height - window.innerHeight;
-
-        // Hide fixed pin when completely past the hero section
-        if (rect.bottom <= 0) {
-            stickyPin.style.visibility = 'hidden';
+    function applyProgress(progressValue) {
+        if (prefersReducedMotion) {
+            if (currentRenderedIndex !== 0) renderFrame(0);
+            if (progressFill) progressFill.style.width = '0%';
             return;
-        } else {
-            stickyPin.style.visibility = 'visible';
         }
 
-        // Progress between 0.0 and 1.0 while hero section is in view
-        const progress = Math.max(0, Math.min(1, Math.max(0, -rect.top) / totalScrollable));
-
-        // Target frame (0 to 239)
-        const targetFrameIndex = Math.min(TOTAL_FRAMES - 1, Math.floor(progress * TOTAL_FRAMES));
+        const effectiveSpan = Math.max(1, Math.floor((TOTAL_FRAMES - 1) * activeProfile.maxFrameRatio));
+        const targetFrameIndex = Math.min(effectiveSpan, Math.max(0, Math.round(progressValue * effectiveSpan)));
 
         if (targetFrameIndex !== currentRenderedIndex) {
             renderFrame(targetFrameIndex);
         }
 
-        // Bottom progress line
         if (progressFill) {
-            progressFill.style.width = (progress * 100).toFixed(1) + '%';
+            progressFill.style.width = (progressValue * 100).toFixed(1) + '%';
         }
     }
 
-    // RequestAnimationFrame scroll throttling
+    function animateSmoothLoop() {
+        rafId = null;
+
+        const diff = targetProgress - smoothedProgress;
+        if (Math.abs(diff) < 0.0008 || activeProfile.lerp >= 1 || prefersReducedMotion) {
+            smoothedProgress = targetProgress;
+            applyProgress(smoothedProgress);
+            return;
+        }
+
+        smoothedProgress += diff * activeProfile.lerp;
+        applyProgress(smoothedProgress);
+
+        rafId = window.requestAnimationFrame(animateSmoothLoop);
+    }
+
+    function updateScrollState() {
+        const rect = heroSection.getBoundingClientRect();
+        const totalScrollable = Math.max(1, rect.height - window.innerHeight);
+
+        if (rect.bottom <= 0) {
+            stickyPin.style.visibility = 'hidden';
+            return;
+        }
+        stickyPin.style.visibility = 'visible';
+
+        if (prefersReducedMotion) {
+            targetProgress = 0;
+            smoothedProgress = 0;
+            applyProgress(0);
+            return;
+        }
+
+        targetProgress = Math.max(0, Math.min(1, Math.max(0, -rect.top) / totalScrollable));
+
+        if (activeProfile.lerp >= 1) {
+            // Desktop: exact direct frame scrubbing speed unchanged
+            smoothedProgress = targetProgress;
+            applyProgress(smoothedProgress);
+        } else if (!rafId) {
+            // Tablet & Mobile: start damped smooth catch-up animation loop
+            rafId = window.requestAnimationFrame(animateSmoothLoop);
+        }
+    }
+
     function handleScroll() {
-        if (!isTicking) {
+        if (!scrollTicking) {
             window.requestAnimationFrame(function () {
-                onScroll();
-                isTicking = false;
+                updateScrollState();
+                scrollTicking = false;
             });
-            isTicking = true;
+            scrollTicking = true;
         }
     }
 
-    // Resize / breakpoint switcher
     function handleResize() {
-        const currentlyDesktop = window.innerWidth >= BREAKPOINT;
+        const nextProfile = getProfile(window.innerWidth);
+        const modeChanged = nextProfile.mode !== activeProfile.mode;
+        activeProfile = nextProfile;
 
-        if (currentlyDesktop !== isDesktop) {
-            isDesktop = currentlyDesktop;
-
-            if (isDesktop) {
-                if (mobileVideo) {
-                    mobileVideo.pause();
-                }
-                resizeCanvas();
-                onScroll();
-            } else {
-                if (mobileVideo) {
-                    mobileVideo.play().catch(function () {});
-                }
-            }
-        } else if (isDesktop) {
-            resizeCanvas();
-            onScroll();
+        resizeCanvas(modeChanged);
+        if (modeChanged) {
+            startPreloading();
         }
+        updateScrollState();
     }
 
-    // Initialize engine
     function init() {
-        if (isDesktop) {
-            resizeCanvas();
-            startPreloading();
-            onScroll();
-            if (mobileVideo) {
-                mobileVideo.pause();
-            }
-        } else {
-            if (mobileVideo) {
-                mobileVideo.play().catch(function () {});
-            }
+        if (mobileVideo) {
+            mobileVideo.pause();
         }
+        activeProfile = getProfile(window.innerWidth);
+        resizeCanvas(true);
+        startPreloading();
+        updateScrollState();
 
         window.addEventListener('scroll', handleScroll, { passive: true });
         window.addEventListener('resize', handleResize, { passive: true });
+        window.addEventListener('orientationchange', function () {
+            setTimeout(handleResize, 120);
+        });
+
+        if (motionQuery && motionQuery.addEventListener) {
+            motionQuery.addEventListener('change', function (e) {
+                prefersReducedMotion = e.matches;
+                updateScrollState();
+            });
+        }
     }
 
     if (document.readyState === 'loading') {

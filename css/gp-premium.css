@@ -34,10 +34,18 @@
 }
 
 /* Base & Typography Refinement */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -45,7 +53,19 @@ body {
   color: var(--gp-ink);
   background-color: var(--gp-ivory);
   line-height: 1.72;
-  overflow-x: hidden;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+h1, h2, h3, h4, h5, h6,
+p, li, .text, .bold-text,
+.gp-about-lead, .gp-about-subtext, .gp-seo-lead,
+.gp-benefit-card, .gp-process-step,
+.gp-faq-question, .gp-faq-answer,
+.gp-showroom-card, .gp-comm-details {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  min-width: 0;
 }
 
 /* ==========================================================================
@@ -271,11 +291,10 @@ p, .text, .sec-title .text, li {
   letter-spacing: 0.01em;
 }
 
-/* Kill random inline distortion defaults safely & guarantee zero horizontal viewport overflow */
+/* Page wrapper stays overflow:visible so fixed/sticky hero works; container width stays clean */
 .page-wrapper {
   background-color: var(--gp-ivory);
-  overflow-x: hidden !important;
-  max-width: 100vw;
+  max-width: 100%;
 }
 
 .project-section-two,
@@ -2149,12 +2168,20 @@ p, .text, .sec-title .text, li {
 }
 
 @media (max-width: 991px) {
-  .story-block-two .inner-box .image-column {
-    padding-right: 0 !important;
-    margin-bottom: 22px !important;
+  .story-block .inner-box > .row,
+  .story-block-two .inner-box > .row {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
   }
-  .story-block-two .content-column {
-    padding: 8px 4px !important;
+  .story-block .inner-box .image-column,
+  .story-block-two .inner-box .image-column {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-bottom: 20px !important;
+  }
+  .story-block .inner-box .content-column,
+  .story-block-two .inner-box .content-column {
+    padding: 10px 0 4px !important;
   }
 }
 
@@ -2166,13 +2193,18 @@ p, .text, .sec-title .text, li {
   margin-bottom: 16px;
 }
 
-/* Fix low-contrast gold spans inside paragraphs */
+/* Fix low-contrast gold spans inside paragraphs & ensure clean multi-line wrapping */
 .story-block .content-column .text p span,
 .story-block-two .content-column .text p span {
   color: var(--gp-ink) !important;
   font-weight: 600 !important;
   background: linear-gradient(transparent 66%, rgba(212, 168, 83, 0.32) 66%);
   padding: 0 2px;
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .gp-story-rule {
@@ -3266,9 +3298,12 @@ p, .text, .sec-title .text, li {
 .gp-btn-wa {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   padding: 9px 18px;
   min-height: 38px;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 999px;
   background: #25d366;
   color: #05240e !important;
@@ -3277,9 +3312,10 @@ p, .text, .sec-title .text, li {
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  text-decoration: none !important;
   box-shadow: 0 4px 14px rgba(37, 211, 102, 0.22);
   transition: transform 0.3s var(--gp-ease), box-shadow 0.3s ease;
-  line-height: 1;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -3295,6 +3331,8 @@ p, .text, .sec-title .text, li {
   gap: 7px;
   padding: 9px 18px;
   min-height: 38px;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -3303,7 +3341,9 @@ p, .text, .sec-title .text, li {
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
+  text-decoration: none !important;
   transition: all 0.3s ease;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -3316,20 +3356,20 @@ p, .text, .sec-title .text, li {
 
 @media (max-width: 767px) {
   .gp-cta-banner {
-    padding: 48px 0;
+    padding: 32px 0;
     background-position: right 30% center;
   }
   .gp-cta-headline {
-    font-size: 1.85rem;
+    font-size: 1.65rem;
   }
   .gp-cta-subhead {
-    font-size: 1.05rem;
+    font-size: 0.95rem;
   }
   .gp-btn-consultation {
     width: auto;
     display: inline-flex;
     justify-content: center;
-    padding: 11px 22px;
+    padding: 10px 18px;
     font-size: 11.5px;
   }
 }
@@ -4075,12 +4115,15 @@ p, .text, .sec-title .text, li {
   .gp-btn-whatsapp-cta {
     width: 100%;
     max-width: 100%;
+    min-width: 0;
     box-sizing: border-box;
     padding: 12px 16px;
     gap: 8px;
     font-size: 12px;
     letter-spacing: 0.03em;
-    white-space: nowrap;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.3;
   }
   .gp-btn-whatsapp-cta .gp-btn-icon {
     width: 28px;
@@ -5068,7 +5111,27 @@ body.mobile-menu-visible .gp-floating-actions {
   }
   .story-block .inner-box,
   .story-block-two .inner-box {
-    padding: 24px;
+    padding: 26px 24px !important;
+  }
+  .gp-comms-deck > .row {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+  .gp-comms-deck > .row > .gp-comm-card {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  .gp-about-intro > .row,
+  .sec-title > .row,
+  .title-box > .row {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+  .gp-about-intro > .row > [class*="col-"],
+  .sec-title > .row > [class*="col-"],
+  .title-box > .row > [class*="col-"] {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
   }
 }
 
@@ -5082,7 +5145,7 @@ body.mobile-menu-visible .gp-floating-actions {
   .team-section,
   .gp-commitment-section,
   .blog-page-section {
-    padding: 64px 0 !important;
+    padding: 56px 0 !important;
   }
   .page-title {
     padding: 132px 0 68px !important;
@@ -5092,7 +5155,7 @@ body.mobile-menu-visible .gp-floating-actions {
     grid-column: span 12;
   }
   .gp-cta-banner {
-    padding: 52px 0;
+    padding: 32px 0 !important;
   }
   .gp-floating-actions {
     right: 14px;
@@ -5215,22 +5278,36 @@ body.mobile-menu-visible .gp-floating-actions {
   /* Internal Card Padding Harmonization Across All Containers */
   .story-block .inner-box,
   .story-block-two .inner-box {
-    padding: 20px 16px !important;
+    padding: 22px 18px !important;
   }
-  .story-block .content-column {
-    padding: 14px 0 !important;
+  .story-block .inner-box .content-column,
+  .story-block-two .inner-box .content-column {
+    padding: 12px 0 4px !important;
+  }
+  .three-item-carousel .owl-stage-outer {
+    margin: 0 !important;
+    padding: 12px 0 28px !important;
+  }
+  .lower-content > .row {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+  .lower-content > .row > [class*="col-"] {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
   }
   .gp-review-card {
-    padding: 24px 18px !important;
+    padding: 22px 18px !important;
   }
   .gp-contact-card {
-    padding: 26px 18px !important;
+    padding: 24px 18px !important;
   }
   .gp-cta-box {
-    padding: 34px 20px !important;
+    padding: 0 !important;
+    max-width: 100% !important;
   }
   .gp-comms-deck {
-    padding: 20px 16px !important;
+    padding: 22px 18px !important;
   }
   .gp-showroom-card {
     padding: 22px 18px !important;
@@ -5260,13 +5337,19 @@ body.mobile-menu-visible .gp-floating-actions {
   .gp-btn-gold,
   .gp-btn-dark,
   .gp-btn-outline-dark,
-  .gp-motto-cta {
+  .gp-motto-cta,
+  .gp-btn-wa,
+  .gp-btn-call-ghost,
+  .gp-btn-consultation {
     font-size: 11.5px !important;
-    letter-spacing: 0.06em !important;
-    padding: 11px 20px !important;
-    line-height: 1.25 !important;
-    min-height: 44px;
-    white-space: nowrap !important;
+    letter-spacing: 0.05em !important;
+    padding: 10px 18px !important;
+    line-height: 1.3 !important;
+    min-height: 42px;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    white-space: normal !important;
+    text-align: center !important;
     justify-content: center;
   }
 
@@ -5355,19 +5438,22 @@ body.mobile-menu-visible .gp-floating-actions {
 
   /* CTA Banner */
   .gp-cta-banner {
-    padding: 44px 0 !important;
+    padding: 32px 0 !important;
   }
   .gp-cta-eyebrow {
     gap: 8px !important;
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
   }
   .gp-cta-line {
-    width: 16px !important;
+    width: 14px !important;
     flex-shrink: 0;
   }
   .gp-cta-tag {
     font-size: 9.5px !important;
-    letter-spacing: 0.12em !important;
-    white-space: nowrap;
+    letter-spacing: 0.1em !important;
+    white-space: normal !important;
+    text-align: center !important;
   }
   .gp-cta-box h2,
   .gp-cta-headline {
@@ -5491,61 +5577,7 @@ body.mobile-menu-visible .gp-floating-actions {
   gap: 10px;
 }
 
-.gp-btn-wa {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 22px;
-  border-radius: 999px;
-  background: #25d366;
-  border: 1px solid #25d366;
-  color: #0b1c10 !important;
-  font-family: var(--gp-font-heading);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-decoration: none !important;
-  min-height: 44px;
-  white-space: nowrap;
-  transition: transform 0.25s var(--gp-ease), box-shadow 0.25s var(--gp-ease), background 0.25s ease;
-}
-
-.gp-btn-wa:hover {
-  transform: translateY(-2px);
-  background: #1ebe5d;
-  border-color: #1ebe5d;
-  color: #08150b !important;
-  box-shadow: 0 10px 24px rgba(37, 211, 102, 0.35);
-}
-
-.gp-btn-call-ghost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #ffffff !important;
-  font-family: var(--gp-font-heading);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-decoration: none !important;
-  min-height: 44px;
-  white-space: nowrap;
-  transition: background 0.25s ease, border-color 0.25s ease, transform 0.25s var(--gp-ease);
-}
-
-.gp-btn-call-ghost:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: var(--gp-gold-soft);
-  color: #ffffff !important;
-  transform: translateY(-2px);
-}
+/* Duplicate CTA button definitions removed; unified at .gp-cta-banner section above */
 
 @media (max-width: 991px) {
   .gp-hero-seo-overlay {
