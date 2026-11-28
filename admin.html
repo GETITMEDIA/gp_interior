@@ -112,8 +112,7 @@
         </div>
 
         <div class="top-bar-right">
-          <span id="topbar-sync-pill" class="sync-badge">Browser Only</span>
-          <button type="button" id="github-connect-btn" class="btn btn-outline btn-sm">Connect GitHub</button>
+          <span id="topbar-sync-pill" class="sync-badge">Live</span>
           <a id="topbar-view-page-link" href="update.html" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Open Updates &#8599;</a>
         </div>
       </header>
@@ -411,42 +410,6 @@
         <div class="modal-actions">
           <button type="button" id="cancel-gallery-edit-btn" class="btn btn-outline btn-sm">Cancel</button>
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- GitHub Auto-Publish Modal -->
-  <div id="github-sync-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gh-modal-title" hidden>
-    <div class="modal-card">
-      <div class="modal-head-row">
-        <h3 id="gh-modal-title" class="modal-title">GitHub Live Publish</h3>
-        <button type="button" id="close-gh-modal-btn" class="modal-close-x" aria-label="Close">&times;</button>
-      </div>
-      <p class="modal-copy">Connect your GitHub repository once so every Update &amp; Gallery change publishes live for all visitors and devices.</p>
-
-      <div id="gh-modal-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
-
-      <form id="github-sync-form" class="compact-form" novalidate>
-        <div class="form-group">
-          <label for="gh-repo-input" class="form-label">Repository (<code>owner/repo</code>)</label>
-          <input id="gh-repo-input" type="text" class="form-control" placeholder="username/gp_interior" required />
-        </div>
-
-        <div class="form-group">
-          <label for="gh-branch-input" class="form-label">Branch</label>
-          <input id="gh-branch-input" type="text" class="form-control" value="main" required />
-        </div>
-
-        <div class="form-group">
-          <label for="gh-token-input" class="form-label">GitHub Access Token</label>
-          <input id="gh-token-input" type="password" class="form-control" placeholder="ghp_... or github_pat_..." required />
-        </div>
-
-        <div class="modal-actions">
-          <button type="button" id="gh-disconnect-btn" class="btn btn-danger-ghost btn-sm" hidden>Disconnect</button>
-          <button type="button" id="cancel-gh-btn" class="btn btn-outline btn-sm">Cancel</button>
-          <button type="submit" id="save-gh-btn" class="btn btn-primary btn-sm">Connect &amp; Sync</button>
         </div>
       </form>
     </div>
