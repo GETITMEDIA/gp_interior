@@ -919,7 +919,6 @@
   }
 
   async function init() {
-    // Load ADMIN_SYNC_KEY first if present before stale session cache
     var fetchedJson = null;
     try {
       var resp = await fetch(dataSrc + '?v=' + Date.now(), { cache: 'no-store' });
@@ -929,28 +928,24 @@
       fetchedJson = null;
     }
 
-    try {
-      var rawSync = localStorage.getItem(ADMIN_SYNC_KEY);
-      if (rawSync) {
-        var syncObj = JSON.parse(rawSync);
-        var currentHash = fetchedJson ? simpleStringHash(JSON.stringify(fetchedJson)) : null;
-        if (syncObj && Array.isArray(syncObj.items)) {
-          if (!fetchedJson || !syncObj.baseHash || syncObj.baseHash === currentHash) {
-            try { sessionStorage.setItem(JSON_CACHE_KEY, JSON.stringify(syncObj.items)); } catch (e2) {}
-            loadDataArray(syncObj.items);
-            return;
-          } else {
-            localStorage.removeItem(ADMIN_SYNC_KEY);
-          }
-        }
-      }
-    } catch (e) {}
-
-    if (fetchedJson) {
+    if (Array.isArray(fetchedJson)) {
+      try { localStorage.removeItem(ADMIN_SYNC_KEY); } catch (e0) {}
       try { sessionStorage.setItem(JSON_CACHE_KEY, JSON.stringify(fetchedJson)); } catch (e3) {}
       loadDataArray(fetchedJson);
       return;
     }
+
+    try {
+      var rawSync = localStorage.getItem(ADMIN_SYNC_KEY);
+      if (rawSync) {
+        var syncObj = JSON.parse(rawSync);
+        if (syncObj && Array.isArray(syncObj.items)) {
+          try { sessionStorage.setItem(JSON_CACHE_KEY, JSON.stringify(syncObj.items)); } catch (e2) {}
+          loadDataArray(syncObj.items);
+          return;
+        }
+      }
+    } catch (e) {}
 
     try {
       var cachedRaw = sessionStorage.getItem(JSON_CACHE_KEY);
@@ -965,7 +960,7 @@
 
     showGlobalMessage(
       'Unable to Load Updates Feed',
-      'Open this site over HTTP/HTTPS (or local web server) so data/reels.json can load.'
+      'Open this site over HTTP/HTTPS (or local PHP web server) so data/reels.json can load.'
     );
   }
 

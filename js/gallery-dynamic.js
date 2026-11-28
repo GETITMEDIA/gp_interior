@@ -144,28 +144,24 @@
       fetchedJson = null;
     }
 
-    try {
-      var rawSync = localStorage.getItem(GALLERY_SYNC_KEY);
-      if (rawSync) {
-        var syncObj = JSON.parse(rawSync);
-        var currentHash = fetchedJson ? simpleStringHash(JSON.stringify(fetchedJson)) : null;
-        if (syncObj && Array.isArray(syncObj.items)) {
-          if (!fetchedJson || !syncObj.baseHash || syncObj.baseHash === currentHash) {
-            try { sessionStorage.setItem(GALLERY_CACHE_KEY, JSON.stringify(syncObj.items)); } catch (e2) {}
-            renderGallery(syncObj.items);
-            return;
-          } else {
-            localStorage.removeItem(GALLERY_SYNC_KEY);
-          }
-        }
-      }
-    } catch (e3) {}
-
     if (Array.isArray(fetchedJson)) {
+      try { localStorage.removeItem(GALLERY_SYNC_KEY); } catch (e0) {}
       try { sessionStorage.setItem(GALLERY_CACHE_KEY, JSON.stringify(fetchedJson)); } catch (e4) {}
       renderGallery(fetchedJson);
       return;
     }
+
+    try {
+      var rawSync = localStorage.getItem(GALLERY_SYNC_KEY);
+      if (rawSync) {
+        var syncObj = JSON.parse(rawSync);
+        if (syncObj && Array.isArray(syncObj.items)) {
+          try { sessionStorage.setItem(GALLERY_CACHE_KEY, JSON.stringify(syncObj.items)); } catch (e2) {}
+          renderGallery(syncObj.items);
+          return;
+        }
+      }
+    } catch (e3) {}
 
     try {
       var cached = sessionStorage.getItem(GALLERY_CACHE_KEY);

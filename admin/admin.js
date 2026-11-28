@@ -8,9 +8,7 @@
   var GALLERY_SYNC_KEY = 'gp_gallery_sync_v1';
   var GALLERY_CACHE_KEY = 'gp_gallery_cache_v1';
 
-  var REELS_JSON_SRC = ROOT_PREFIX + 'data/reels.json';
-  var GALLERY_JSON_SRC = ROOT_PREFIX + 'data/gallery.json';
-  var ACCESS_JSON_SRC = ROOT_PREFIX + 'admin/admin-access.json';
+  var API_URL = ROOT_PREFIX + 'admin/api.php';
   var DEFAULT_IG_PROFILE = 'https://www.instagram.com/gp_interiors_pondy/';
 
   var reelsChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('gp_ig_feed_channel') : null;
@@ -26,7 +24,11 @@
     galleryBaseHash: null,
     reelsDirty: false,
     galleryDirty: false,
-    folderHandle: null,
+    phpAvailable: false,
+    csrfToken: '',
+    savingReels: false,
+    savingGallery: false,
+    storageStatus: null,
     adminFilter: 'all',
     updatesSearch: '',
     galleryCategoryFilter: 'all',
@@ -36,22 +38,10 @@
     stagedGalleryFiles: [],
     pendingDelete: null,
     dragSource: null,
-    currentShareData: null,
-    failedAttempts: 0,
-    lockUntil: 0
+    currentShareData: null
   };
 
   /* ---------------- Utilities ---------------- */
-  function bytesToHex(buf) {
-    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-  }
-
-  function hexToBytes(hex) {
-    var arr = new Uint8Array(hex.length / 2);
-    for (var i = 0; i < arr.length; i++) arr[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-    return arr;
-  }
-
   function simpleStringHash(str) {
     var h = 2166136261;
     for (var i = 0; i < str.length; i++) {
@@ -59,24 +49,6 @@
       h = Math.imul(h, 16777619);
     }
     return String(h >>> 0);
-  }
-
-  async function derivePbkdf2Hex(passcode, saltHex, iterations) {
-    var enc = new TextEncoder();
-    var keyMaterial = await window.crypto.subtle.importKey('raw', enc.encode(passcode), { name: 'PBKDF2' }, false, ['deriveBits']);
-    var derived = await window.crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt: hexToBytes(saltHex), iterations: iterations || 100000, hash: 'SHA-256' },
-      keyMaterial,
-      256
-    );
-    return bytesToHex(derived);
-  }
-
-  function constantTimeEqualHex(a, b) {
-    if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
-    var diff = 0;
-    for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    return diff === 0;
   }
 
   function sanitizePlainText(val, fallback) {
@@ -499,14 +471,55 @@
     togglePassBtn.textContent = show ? 'Hide' : 'Show';
   });
 
-  async function verifyCredentials(email, passcode) {
-    var resp = await fetch(ACCESS_JSON_SRC + '?v=' + Date.now(), { cache: 'no-store' });
-    if (!resp.ok) throw new Error('Could not load access config.');
-    var cfg = await resp.json();
-    var expectedEmail = String(cfg.email || 'gpinterior@admin.com').trim().toLowerCase();
-    if (String(email || '').trim().toLowerCase() !== expectedEmail) return false;
-    var derivedHex = await derivePbkdf2Hex(passcode, cfg.salt, cfg.iterations || 100000);
-    return constantTimeEqualHex(derivedHex, cfg.hash.toLowerCase());
+  function handleSessionExpired(msg) {
+    state.csrfToken = '';
+    sessionStorage.removeItem(SESSION_AUTH_KEY);
+    dashScreen.hidden = true;
+    authScreen.hidden = false;
+    authSubmitBtn.disabled = false;
+    authSubmitBtn.textContent = 'Sign In';
+    if (msg) {
+      authAlert.textContent = msg;
+      authAlert.hidden = false;
+    }
+  }
+
+  async function apiRequest(action, options) {
+    options = options || {};
+    var url = API_URL + '?action=' + encodeURIComponent(action) + '&_=' + Date.now();
+    var headers = Object.assign({}, options.headers || {});
+    if (state.csrfToken && options.method === 'POST') {
+      headers['X-CSRF-Token'] = state.csrfToken;
+    }
+    var resp = await fetch(url, {
+      method: options.method || 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: headers,
+      body: options.body || undefined
+    });
+    var contentType = (resp.headers.get('content-type') || '').toLowerCase();
+    var text = await resp.text();
+    var data = null;
+    try { data = JSON.parse(text); } catch (e) { data = null; }
+
+    if (!data || data.php !== true || !contentType.includes('application/json')) {
+      var noPhpErr = new Error('PHP server is not active. Open via Apache/XAMPP or php -S so changes save to JSON.');
+      noPhpErr.code = 'NO_PHP';
+      throw noPhpErr;
+    }
+    if (resp.status === 401 && action !== 'login' && action !== 'session' && action !== 'logout') {
+      handleSessionExpired(data.error || 'Session expired. Please sign in again.');
+      var authErr = new Error(data.error || 'Session expired. Please sign in again.');
+      authErr.code = 'UNAUTHORIZED';
+      throw authErr;
+    }
+    if (!resp.ok || data.ok === false) {
+      var apiErr = new Error(data.error || ('Server error (' + resp.status + ')'));
+      apiErr.status = resp.status;
+      throw apiErr;
+    }
+    return data;
   }
 
   function unlockDashboard() {
@@ -519,12 +532,6 @@
     e.preventDefault();
     authAlert.hidden = true;
 
-    if (Date.now() < state.lockUntil) {
-      authAlert.textContent = 'Too many attempts. Try again shortly.';
-      authAlert.hidden = false;
-      return;
-    }
-
     var email = emailInput.value.trim();
     var pass = passcodeInput.value;
     if (!email || !pass) {
@@ -536,35 +543,34 @@
     authSubmitBtn.disabled = true;
     authSubmitBtn.textContent = 'Signing in...';
     try {
-      var ok = await verifyCredentials(email, pass);
-      if (!ok) {
-        state.failedAttempts += 1;
-        if (state.failedAttempts >= 5) { state.lockUntil = Date.now() + 60000; state.failedAttempts = 0; }
-        authAlert.textContent = 'Invalid email or password.';
-        authAlert.hidden = false;
-        authSubmitBtn.disabled = false;
-        authSubmitBtn.textContent = 'Sign In';
-        return;
-      }
+      var res = await apiRequest('login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, password: pass })
+      });
+      state.phpAvailable = true;
+      state.csrfToken = res.csrfToken || '';
       sessionStorage.setItem(SESSION_AUTH_KEY, '1');
       passcodeInput.value = '';
+      authSubmitBtn.disabled = false;
+      authSubmitBtn.textContent = 'Sign In';
       unlockDashboard();
     } catch (err) {
-      authAlert.textContent = err.message || 'Sign in failed.';
+      if (err && err.code === 'NO_PHP') state.phpAvailable = false;
+      authAlert.textContent = (err && err.message) || 'Sign in failed.';
       authAlert.hidden = false;
       authSubmitBtn.disabled = false;
       authSubmitBtn.textContent = 'Sign In';
     }
   });
 
-  function performLogout() {
+  async function performLogout() {
     logoutModal.hidden = true;
     closeMobileSidebar();
-    sessionStorage.removeItem(SESSION_AUTH_KEY);
-    dashScreen.hidden = true;
-    authScreen.hidden = false;
-    authSubmitBtn.disabled = false;
-    authSubmitBtn.textContent = 'Sign In';
+    try {
+      await apiRequest('logout', { method: 'POST' });
+    } catch (e) {}
+    handleSessionExpired('');
   }
 
   logoutBtn.addEventListener('click', function () {
@@ -632,35 +638,139 @@
   sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
   sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-  /* ---------------- Sync & Disk Folder Save ---------------- */
+  /* ---------------- Sync & PHP + JSON Storage ---------------- */
+  var reelsWriteQueue = Promise.resolve();
+  var galleryWriteQueue = Promise.resolve();
+
+  function enqueueReelsWrite(task) {
+    var next = reelsWriteQueue.then(task, task);
+    reelsWriteQueue = next.catch(function () {});
+    return next;
+  }
+
+  function enqueueGalleryWrite(task) {
+    var next = galleryWriteQueue.then(task, task);
+    galleryWriteQueue = next.catch(function () {});
+    return next;
+  }
+
   function syncUpdatesBrowser() {
     try {
+      localStorage.removeItem(REELS_SYNC_KEY);
       sessionStorage.setItem(REELS_CACHE_KEY, JSON.stringify(state.items));
-      localStorage.setItem(REELS_SYNC_KEY, JSON.stringify({ baseHash: state.reelsBaseHash, items: state.items, ts: Date.now() }));
       if (reelsChannel) reelsChannel.postMessage({ items: state.items, ts: Date.now() });
     } catch (e) {}
   }
 
   function syncGalleryBrowser() {
     try {
+      localStorage.removeItem(GALLERY_SYNC_KEY);
       sessionStorage.setItem(GALLERY_CACHE_KEY, JSON.stringify(state.galleryItems));
-      localStorage.setItem(GALLERY_SYNC_KEY, JSON.stringify({ baseHash: state.galleryBaseHash, items: state.galleryItems, ts: Date.now() }));
       if (galleryChannel) galleryChannel.postMessage({ items: state.galleryItems, ts: Date.now() });
-    } catch (err) {
-      if (err && err.name === 'QuotaExceededError') showToast('Storage limit reached.', true);
-    }
+    } catch (e) {}
   }
 
   function updatePersistenceUi() {
-    galleryStorageBadge.textContent = 'Live';
-    galleryStorageBadge.className = 'mini-tag mini-tag--ok';
-    topbarSyncPill.textContent = 'Live';
-    topbarSyncPill.className = 'sync-badge';
+    if (state.savingReels || state.savingGallery) {
+      topbarSyncPill.textContent = 'Saving...';
+      topbarSyncPill.className = 'sync-badge is-dirty';
+      galleryStorageBadge.textContent = 'Saving...';
+      galleryStorageBadge.className = 'mini-tag';
+      return;
+    }
+    if (state.reelsDirty || state.galleryDirty) {
+      topbarSyncPill.textContent = 'Save Error';
+      topbarSyncPill.className = 'sync-badge is-dirty';
+      galleryStorageBadge.textContent = 'Unsaved';
+      galleryStorageBadge.className = 'mini-tag mini-tag--reel';
+      return;
+    }
+    if (state.phpAvailable) {
+      topbarSyncPill.textContent = 'PHP + JSON';
+      topbarSyncPill.className = 'sync-badge';
+      galleryStorageBadge.textContent = 'JSON Saved';
+      galleryStorageBadge.className = 'mini-tag mini-tag--ok';
+    } else {
+      topbarSyncPill.textContent = 'PHP Offline';
+      topbarSyncPill.className = 'sync-badge is-dirty';
+      galleryStorageBadge.textContent = 'PHP Offline';
+      galleryStorageBadge.className = 'mini-tag mini-tag--reel';
+    }
   }
 
-  async function writeReelsToDisk() { return false; }
-  async function writeGalleryToDisk() { return false; }
-  async function saveImageAssetToFolder() { return ''; }
+  function writeReelsToDisk() {
+    var payloadItems = JSON.parse(JSON.stringify(state.items));
+    return enqueueReelsWrite(async function () {
+      state.savingReels = true;
+      updatePersistenceUi();
+      try {
+        var res = await apiRequest('save_reels', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: payloadItems })
+        });
+        state.phpAvailable = true;
+        if (Array.isArray(res.items)) {
+          state.items = validateAndNormalizeReelsArray(res.items);
+        }
+        state.reelsBaseHash = simpleStringHash(JSON.stringify(state.items));
+        state.reelsDirty = false;
+        syncUpdatesAll();
+        return true;
+      } catch (err) {
+        state.reelsDirty = true;
+        throw err;
+      } finally {
+        state.savingReels = false;
+        updatePersistenceUi();
+      }
+    });
+  }
+
+  function writeGalleryToDisk() {
+    var payloadItems = JSON.parse(JSON.stringify(state.galleryItems));
+    return enqueueGalleryWrite(async function () {
+      state.savingGallery = true;
+      updatePersistenceUi();
+      try {
+        var res = await apiRequest('save_gallery', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: payloadItems })
+        });
+        state.phpAvailable = true;
+        if (Array.isArray(res.items)) {
+          state.galleryItems = validateAndNormalizeGalleryArray(res.items);
+        }
+        state.galleryBaseHash = simpleStringHash(JSON.stringify(state.galleryItems));
+        state.galleryDirty = false;
+        syncGalleryAll();
+        return true;
+      } catch (err) {
+        state.galleryDirty = true;
+        throw err;
+      } finally {
+        state.savingGallery = false;
+        updatePersistenceUi();
+      }
+    });
+  }
+
+  async function saveImageAssetToFolder(folderParts, filename, blob) {
+    var folder = Array.isArray(folderParts) ? folderParts[folderParts.length - 1] : String(folderParts || '');
+    var fd = new FormData();
+    fd.append('folder', folder);
+    fd.append('filename', filename || 'gp-interior.webp');
+    fd.append('image', blob, filename || 'gp-interior.webp');
+    var res = await apiRequest('upload_image', {
+      method: 'POST',
+      body: fd
+    });
+    if (!res || !res.path) {
+      throw new Error('Server did not return an uploaded image path.');
+    }
+    return res.path;
+  }
 
   function syncCounts() {
     var reelsCount = state.items.filter(function (i) { return i.type === 'reel'; }).length;
@@ -850,6 +960,7 @@
     formAlert.hidden = true;
     var editingId = editingIdInput.value;
     var isPublished = publishedInput.checked;
+    var snapshot = JSON.parse(JSON.stringify(state.items));
 
     saveEntryBtn.disabled = true;
     try {
@@ -866,29 +977,41 @@
         if (editingId) {
           var ep = state.items.find(function (i) { return i.id === editingId; });
           if (ep) {
+            if (!state.stagedUpdatePoster && !ep.image) {
+              formAlert.textContent = 'Select a poster image.';
+              formAlert.hidden = false;
+              return;
+            }
+            var nextImg = ep.image;
+            if (state.stagedUpdatePoster) {
+              nextImg = await saveImageAssetToFolder(
+                ['images', 'update_post'],
+                slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext),
+                state.stagedUpdatePoster.blob
+              );
+            }
             ep.title = pTitle;
             ep.url = linkTarget;
             ep.published = isPublished;
             ep.type = 'post';
-            if (state.stagedUpdatePoster) {
-              var np = await saveImageAssetToFolder(['images', 'update_post'], slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext), state.stagedUpdatePoster.blob);
-              ep.image = np || state.stagedUpdatePoster.dataUrl;
-            }
-            state.reelsDirty = true;
-            resetUpdatesForm();
-            syncUpdatesAll();
+            ep.image = nextImg;
             await writeReelsToDisk();
-            showToast('Updated.');
+            resetUpdatesForm();
+            showToast('Updated & saved to JSON.');
             return;
           }
         }
 
         if (!state.stagedUpdatePoster) { formAlert.textContent = 'Select a poster image.'; formAlert.hidden = false; return; }
-        var sp = await saveImageAssetToFolder(['images', 'update_post'], slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext), state.stagedUpdatePoster.blob);
+        var sp = await saveImageAssetToFolder(
+          ['images', 'update_post'],
+          slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext),
+          state.stagedUpdatePoster.blob
+        );
         state.items.unshift({
           id: nextPrefixedId(state.items, 'ig'),
           url: linkTarget,
-          image: sp || state.stagedUpdatePoster.dataUrl,
+          image: sp,
           type: 'post',
           title: pTitle,
           date: todayIsoDate(),
@@ -897,11 +1020,9 @@
           createdAt: new Date().toISOString()
         });
         normalizeSortOrder(state.items);
-        state.reelsDirty = true;
-        resetUpdatesForm();
-        syncUpdatesAll();
         await writeReelsToDisk();
-        showToast('Added Post.');
+        resetUpdatesForm();
+        showToast('Added Post & saved to JSON.');
         return;
       }
 
@@ -919,11 +1040,9 @@
           target.title = title;
           target.published = isPublished;
         }
-        state.reelsDirty = true;
-        resetUpdatesForm();
-        syncUpdatesAll();
         await writeReelsToDisk();
-        showToast('Updated.');
+        resetUpdatesForm();
+        showToast('Updated & saved to JSON.');
         return;
       }
 
@@ -938,22 +1057,38 @@
         createdAt: new Date().toISOString()
       });
       normalizeSortOrder(state.items);
-      state.reelsDirty = true;
-      resetUpdatesForm();
-      syncUpdatesAll();
       await writeReelsToDisk();
-      showToast('Added ' + (parsed.type === 'reel' ? 'Reel' : 'Post') + '.');
+      resetUpdatesForm();
+      showToast('Added ' + (parsed.type === 'reel' ? 'Reel' : 'Post') + ' & saved to JSON.');
+    } catch (err) {
+      state.items = snapshot;
+      state.reelsDirty = false;
+      syncUpdatesAll();
+      var errMsg = (err && err.message) || 'Failed to save update.';
+      formAlert.textContent = errMsg;
+      formAlert.hidden = false;
+      showToast(errMsg, true);
     } finally {
       saveEntryBtn.disabled = false;
     }
   });
 
-  async function commitUpdatesMutation(msg) {
+  async function runReelsMutation(mutator, msg) {
+    var snapshot = JSON.parse(JSON.stringify(state.items));
+    mutator();
     normalizeSortOrder(state.items);
-    state.reelsDirty = true;
     syncUpdatesAll();
-    await writeReelsToDisk();
-    if (msg) showToast(msg);
+    try {
+      await writeReelsToDisk();
+      if (msg) showToast(msg);
+      return true;
+    } catch (err) {
+      state.items = snapshot;
+      state.reelsDirty = false;
+      syncUpdatesAll();
+      showToast((err && err.message) || 'Failed to save changes.', true);
+      return false;
+    }
   }
 
   function moveUpdatesItem(id, delta) {
@@ -961,9 +1096,10 @@
     if (idx === -1) return;
     var nextIdx = idx + delta;
     if (nextIdx < 0 || nextIdx >= state.items.length) return;
-    var moved = state.items.splice(idx, 1)[0];
-    state.items.splice(nextIdx, 0, moved);
-    commitUpdatesMutation('Moved #' + (nextIdx + 1));
+    runReelsMutation(function () {
+      var moved = state.items.splice(idx, 1)[0];
+      state.items.splice(nextIdx, 0, moved);
+    }, 'Moved #' + (nextIdx + 1));
   }
 
   adminFilterTabs.addEventListener('click', function (e) {
@@ -1046,9 +1182,10 @@
         var fromIdx = state.items.findIndex(function (x) { return x.id === state.dragSource.id; });
         var toIdx = state.items.findIndex(function (x) { return x.id === item.id; });
         if (fromIdx === -1 || toIdx === -1) return;
-        var moved = state.items.splice(fromIdx, 1)[0];
-        state.items.splice(toIdx, 0, moved);
-        commitUpdatesMutation('Moved #' + (toIdx + 1));
+        runReelsMutation(function () {
+          var moved = state.items.splice(fromIdx, 1)[0];
+          state.items.splice(toIdx, 0, moved);
+        }, 'Moved #' + (toIdx + 1));
       });
 
       var orderCol = document.createElement('div');
@@ -1097,8 +1234,10 @@
       var pubBtn = document.createElement('button'); pubBtn.type = 'button'; pubBtn.className = 'btn btn-outline btn-xs';
       pubBtn.textContent = item.published ? 'Hide' : 'Publish';
       pubBtn.addEventListener('click', function () {
-        item.published = !item.published;
-        commitUpdatesMutation(item.published ? 'Published' : 'Hidden');
+        var nextPub = !item.published;
+        runReelsMutation(function () {
+          item.published = nextPub;
+        }, nextPub ? 'Published' : 'Hidden');
       });
 
       var editBtn = document.createElement('button'); editBtn.type = 'button'; editBtn.className = 'btn btn-outline btn-xs'; editBtn.textContent = 'Edit';
@@ -1196,31 +1335,35 @@
       return;
     }
 
+    var snapshot = JSON.parse(JSON.stringify(state.galleryItems));
     saveGalleryBtn.disabled = true;
     try {
-      var count = 0;
+      var uploadedEntries = [];
+      var tempAll = state.galleryItems.slice();
+
       for (var i = state.stagedGalleryFiles.length - 1; i >= 0; i--) {
         var f = state.stagedGalleryFiles[i];
         var fTitle = customTitle
           ? (state.stagedGalleryFiles.length > 1 ? customTitle + ' #' + (i + 1) : customTitle)
           : cleanFilenameToTitle(f.originalName, category);
         var diskPath = await saveImageAssetToFolder(['images', 'gallery'], slugFilename(f.originalName, f.ext), f.blob);
-        state.galleryItems.unshift({
-          id: nextPrefixedId(state.galleryItems, 'gal'),
-          image: diskPath || f.dataUrl,
+        var entry = {
+          id: nextPrefixedId(tempAll, 'gal'),
+          image: diskPath,
           title: fTitle,
           category: category,
           date: todayIsoDate(),
           published: isPublished,
           sortOrder: 1,
           createdAt: new Date().toISOString()
-        });
-        count += 1;
+        };
+        tempAll.unshift(entry);
+        uploadedEntries.push(entry);
       }
 
       if (manualPath) {
-        state.galleryItems.unshift({
-          id: nextPrefixedId(state.galleryItems, 'gal'),
+        uploadedEntries.push({
+          id: nextPrefixedId(tempAll, 'gal'),
           image: manualPath,
           title: customTitle || category,
           category: category,
@@ -1229,30 +1372,50 @@
           sortOrder: 1,
           createdAt: new Date().toISOString()
         });
-        count += 1;
       }
 
+      uploadedEntries.forEach(function (entry) {
+        state.galleryItems.unshift(entry);
+      });
       normalizeSortOrder(state.galleryItems);
+      await writeGalleryToDisk();
+
+      var count = uploadedEntries.length;
       state.stagedGalleryFiles = [];
       galleryForm.reset();
       galleryPublishedInput.checked = true;
       galleryPubLabel.textContent = 'Published';
       renderStagedGalleryQueue();
-      state.galleryDirty = true;
+      showToast('Uploaded ' + count + ' photo(s) & saved to JSON.');
+    } catch (err) {
+      state.galleryItems = snapshot;
+      state.galleryDirty = false;
       syncGalleryAll();
-      await writeGalleryToDisk();
-      showToast('Uploaded ' + count + ' photo(s).');
+      var errMsg = (err && err.message) || 'Upload failed.';
+      galleryFormAlert.textContent = errMsg;
+      galleryFormAlert.hidden = false;
+      showToast(errMsg, true);
     } finally {
       saveGalleryBtn.disabled = false;
     }
   });
 
-  async function commitGalleryMutation(msg) {
+  async function runGalleryMutation(mutator, msg) {
+    var snapshot = JSON.parse(JSON.stringify(state.galleryItems));
+    mutator();
     normalizeSortOrder(state.galleryItems);
-    state.galleryDirty = true;
     syncGalleryAll();
-    await writeGalleryToDisk();
-    if (msg) showToast(msg);
+    try {
+      await writeGalleryToDisk();
+      if (msg) showToast(msg);
+      return true;
+    } catch (err) {
+      state.galleryItems = snapshot;
+      state.galleryDirty = false;
+      syncGalleryAll();
+      showToast((err && err.message) || 'Failed to save gallery.', true);
+      return false;
+    }
   }
 
   function moveGalleryItem(id, delta) {
@@ -1260,9 +1423,10 @@
     if (idx === -1) return;
     var nextIdx = idx + delta;
     if (nextIdx < 0 || nextIdx >= state.galleryItems.length) return;
-    var moved = state.galleryItems.splice(idx, 1)[0];
-    state.galleryItems.splice(nextIdx, 0, moved);
-    commitGalleryMutation('Moved #' + (nextIdx + 1));
+    runGalleryMutation(function () {
+      var moved = state.galleryItems.splice(idx, 1)[0];
+      state.galleryItems.splice(nextIdx, 0, moved);
+    }, 'Moved #' + (nextIdx + 1));
   }
 
   gallerySearchInput.addEventListener('input', function () { state.gallerySearch = gallerySearchInput.value.trim().toLowerCase(); renderGalleryGrid(); });
@@ -1318,9 +1482,10 @@
         var fromIdx = state.galleryItems.findIndex(function (x) { return x.id === state.dragSource.id; });
         var toIdx = state.galleryItems.findIndex(function (x) { return x.id === item.id; });
         if (fromIdx === -1 || toIdx === -1) return;
-        var moved = state.galleryItems.splice(fromIdx, 1)[0];
-        state.galleryItems.splice(toIdx, 0, moved);
-        commitGalleryMutation('Moved #' + (toIdx + 1));
+        runGalleryMutation(function () {
+          var moved = state.galleryItems.splice(fromIdx, 1)[0];
+          state.galleryItems.splice(toIdx, 0, moved);
+        }, 'Moved #' + (toIdx + 1));
       });
 
       var media = document.createElement('div'); media.className = 'gal-media';
@@ -1351,7 +1516,12 @@
       var actGrp = document.createElement('div'); actGrp.className = 'btn-row';
       var vis = document.createElement('button'); vis.type = 'button'; vis.className = 'btn btn-outline btn-xs';
       vis.textContent = item.published ? 'Hide' : 'Show';
-      vis.addEventListener('click', function () { item.published = !item.published; commitGalleryMutation(item.published ? 'Published' : 'Hidden'); });
+      vis.addEventListener('click', function () {
+        var nextPub = !item.published;
+        runGalleryMutation(function () {
+          item.published = nextPub;
+        }, nextPub ? 'Published' : 'Hidden');
+      });
       var edt = document.createElement('button'); edt.type = 'button'; edt.className = 'btn btn-outline btn-xs'; edt.textContent = 'Edit';
       edt.addEventListener('click', function () { openGalleryEditModal(item); });
       var del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn-danger-ghost btn-xs'; del.textContent = 'Delete';
@@ -1371,13 +1541,17 @@
   cancelGalleryEditBtn.addEventListener('click', function () { galleryEditModal.hidden = true; });
   galleryEditModalForm.addEventListener('submit', function (e) {
     e.preventDefault();
-    var item = state.galleryItems.find(function (x) { return x.id === modalGalleryId.value; });
+    var targetId = modalGalleryId.value;
+    var item = state.galleryItems.find(function (x) { return x.id === targetId; });
     if (item) {
-      item.title = sanitizePlainText(modalGalleryTitle.value, item.title);
-      item.category = sanitizePlainText(modalGalleryCategory.value, 'Interior Showcase');
-      item.published = Boolean(modalGalleryPublished.checked);
       galleryEditModal.hidden = true;
-      commitGalleryMutation('Saved');
+      runGalleryMutation(function () {
+        var liveItem = state.galleryItems.find(function (x) { return x.id === targetId; });
+        if (!liveItem) return;
+        liveItem.title = sanitizePlainText(modalGalleryTitle.value, liveItem.title);
+        liveItem.category = sanitizePlainText(modalGalleryCategory.value, 'Interior Showcase');
+        liveItem.published = Boolean(modalGalleryPublished.checked);
+      }, 'Saved to JSON');
     }
   });
 
@@ -1388,62 +1562,44 @@
     deleteModal.hidden = true;
     if (!pending) return;
     if (pending.kind === 'gallery') {
-      state.galleryItems = state.galleryItems.filter(function (i) { return i.id !== pending.id; });
-      commitGalleryMutation('Deleted');
+      runGalleryMutation(function () {
+        state.galleryItems = state.galleryItems.filter(function (i) { return i.id !== pending.id; });
+      }, 'Deleted');
     } else {
-      state.items = state.items.filter(function (i) { return i.id !== pending.id; });
-      if (editingIdInput.value === pending.id) resetUpdatesForm();
-      commitUpdatesMutation('Deleted');
+      runReelsMutation(function () {
+        state.items = state.items.filter(function (i) { return i.id !== pending.id; });
+        if (editingIdInput.value === pending.id) resetUpdatesForm();
+      }, 'Deleted');
     }
   });
 
   /* ---------------- Init ---------------- */
   async function initReelsData() {
-    var repoJson = null;
-    try { var r = await fetch(REELS_JSON_SRC + '?v=' + Date.now(), { cache: 'no-store' }); if (r.ok) repoJson = await r.json(); } catch (e) {}
-    var repoHash = repoJson ? simpleStringHash(JSON.stringify(repoJson)) : null;
-    state.reelsBaseHash = repoHash;
-
     try {
-      var saved = localStorage.getItem(REELS_SYNC_KEY);
-      if (saved) {
-        var obj = JSON.parse(saved);
-        if (obj && Array.isArray(obj.items) && (!repoHash || obj.baseHash === repoHash)) {
-          state.items = validateAndNormalizeReelsArray(obj.items);
-          state.reelsDirty = JSON.stringify(state.items) !== JSON.stringify(repoJson ? validateAndNormalizeReelsArray(repoJson) : []);
-          syncUpdatesAll();
-          return;
-        }
+      var res = await apiRequest('get_reels');
+      state.items = validateAndNormalizeReelsArray(res.items || []);
+      state.reelsBaseHash = simpleStringHash(JSON.stringify(state.items));
+      state.reelsDirty = false;
+      syncUpdatesAll();
+    } catch (err) {
+      if (!err || err.code !== 'UNAUTHORIZED') {
+        showToast((err && err.message) || 'Failed to load updates JSON.', true);
       }
-    } catch (e2) {}
-
-    state.items = repoJson ? validateAndNormalizeReelsArray(repoJson) : [];
-    state.reelsDirty = false;
-    syncUpdatesAll();
+    }
   }
 
   async function initGalleryData() {
-    var repoJson = null;
-    try { var r = await fetch(GALLERY_JSON_SRC + '?v=' + Date.now(), { cache: 'no-store' }); if (r.ok) repoJson = await r.json(); } catch (e) {}
-    var repoHash = repoJson ? simpleStringHash(JSON.stringify(repoJson)) : null;
-    state.galleryBaseHash = repoHash;
-
     try {
-      var saved = localStorage.getItem(GALLERY_SYNC_KEY);
-      if (saved) {
-        var obj = JSON.parse(saved);
-        if (obj && Array.isArray(obj.items) && (!repoHash || obj.baseHash === repoHash)) {
-          state.galleryItems = validateAndNormalizeGalleryArray(obj.items);
-          state.galleryDirty = JSON.stringify(state.galleryItems) !== JSON.stringify(repoJson ? validateAndNormalizeGalleryArray(repoJson) : []);
-          syncGalleryAll();
-          return;
-        }
+      var res = await apiRequest('get_gallery');
+      state.galleryItems = validateAndNormalizeGalleryArray(res.items || []);
+      state.galleryBaseHash = simpleStringHash(JSON.stringify(state.galleryItems));
+      state.galleryDirty = false;
+      syncGalleryAll();
+    } catch (err) {
+      if (!err || err.code !== 'UNAUTHORIZED') {
+        showToast((err && err.message) || 'Failed to load gallery JSON.', true);
       }
-    } catch (e2) {}
-
-    state.galleryItems = repoJson ? validateAndNormalizeGalleryArray(repoJson) : [];
-    state.galleryDirty = false;
-    syncGalleryAll();
+    }
   }
 
   function initAllDashboardData() {
@@ -1451,7 +1607,30 @@
     initGalleryData();
   }
 
-  if (sessionStorage.getItem(SESSION_AUTH_KEY) === '1') {
-    unlockDashboard();
+  async function checkInitialSession() {
+    try {
+      var res = await apiRequest('session');
+      state.phpAvailable = true;
+      state.storageStatus = res.storage || null;
+      if (res.storage && (!res.storage.dataWritable || !res.storage.imagesWritable)) {
+        authAlert.textContent = 'Warning: data/ or images/ folder is not writable by PHP.';
+        authAlert.hidden = false;
+      }
+      if (res.authenticated) {
+        state.csrfToken = res.csrfToken || '';
+        sessionStorage.setItem(SESSION_AUTH_KEY, '1');
+        unlockDashboard();
+      } else {
+        sessionStorage.removeItem(SESSION_AUTH_KEY);
+      }
+    } catch (err) {
+      state.phpAvailable = false;
+      sessionStorage.removeItem(SESSION_AUTH_KEY);
+      authAlert.textContent = (err && err.message) || 'PHP backend not detected.';
+      authAlert.hidden = false;
+      updatePersistenceUi();
+    }
   }
+
+  checkInitialSession();
 })();
