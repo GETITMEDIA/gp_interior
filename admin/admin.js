@@ -33,6 +33,7 @@
     galleryCategoryFilter: 'all',
     gallerySearch: '',
     stagedUpdatePoster: null,
+    editingPosterSrc: '',
     stagedGalleryFiles: [],
     pendingDelete: null,
     dragSource: null,
@@ -104,8 +105,14 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  function cleanFilenameToTitle(name) {
-    return String(name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  function cleanFilenameToTitle(name, fallbackCategory) {
+    var base = String(name || '').replace(/\.[^.]+$/, '');
+    if (/^(whatsapp[\s_-]*image|img[\s_-]*\d|dsc[\s_-]*\d|pxl[\s_-]*\d|screenshot|photo|image|\d+)/i.test(base.trim())) {
+      return fallbackCategory || 'GP Interior Design';
+    }
+    var cleaned = base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return fallbackCategory || 'GP Interior Design';
+    return cleaned.replace(/\b\w/g, function (c) { return c.toUpperCase(); }).slice(0, 80);
   }
 
   function slugFilename(name, ext) {
@@ -136,11 +143,7 @@
 
     var normalized = /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
     var parsed;
-    try {
-      parsed = new URL(normalized);
-    } catch (e) {
-      return { ok: false, error: 'Invalid URL format.' };
-    }
+    try { parsed = new URL(normalized); } catch (e) { return { ok: false, error: 'Invalid URL format.' }; }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return { ok: false, error: 'Use http:// or https:// URL.' };
 
     var host = parsed.hostname.toLowerCase();
@@ -154,7 +157,7 @@
       var segs = parsed.pathname.split('/').filter(Boolean);
       for (var i = 0; i < segs.length; i++) {
         var s = segs[i].toLowerCase();
-        if ((s === 'reel' || s === 'reels' || s === 'p') && i + 1 < segs.length) {
+        if ((s === 'reel' || s === 'reels' || s === 'p' || s === 'tv') && i + 1 < segs.length) {
           var code = segs[i + 1].trim();
           if (/^[A-Za-z0-9_-]{4,40}$/.test(code)) {
             shortcode = code;
@@ -175,14 +178,7 @@
     }
 
     var finalType = (forcedType === 'post' || forcedType === 'reel') ? forcedType : detectedType;
-    return {
-      ok: true,
-      type: finalType,
-      platform: platform,
-      shortcode: shortcode,
-      embedPrefix: embedPrefix,
-      canonicalUrl: parsed.href
-    };
+    return { ok: true, type: finalType, platform: platform, shortcode: shortcode, embedPrefix: embedPrefix, canonicalUrl: parsed.href };
   }
 
   function optimizeImageFile(file) {
@@ -200,7 +196,7 @@
           var maxDim = 1280;
           var w = img.naturalWidth || img.width;
           var h = img.naturalHeight || img.height;
-          if (!w || !h) { reject(new Error('Could not read image dimensions.')); return; }
+          if (!w || !h) { reject(new Error('Invalid image dimensions.')); return; }
           var scale = Math.min(1, maxDim / Math.max(w, h));
           var canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(w * scale));
@@ -214,13 +210,7 @@
           var dataUrl = canvas.toDataURL(mime, 0.84);
 
           canvas.toBlob(function (blob) {
-            resolve({
-              originalName: file.name,
-              blob: blob,
-              ext: ext,
-              dataUrl: dataUrl,
-              suggestedTitle: cleanFilenameToTitle(file.name) || 'GP Interior Work'
-            });
+            resolve({ originalName: file.name, blob: blob, ext: ext, dataUrl: dataUrl });
           }, mime, 0.84);
         };
         img.src = reader.result;
@@ -348,10 +338,15 @@
   var authAlert = document.getElementById('auth-alert');
   var authSubmitBtn = document.getElementById('auth-submit-btn');
 
-  var navBtns = document.querySelectorAll('.tab-btn[data-view]');
+  var sidebar = document.getElementById('admin-sidebar');
+  var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+  var sidebarCloseBtn = document.getElementById('sidebar-close-btn');
+  var navLinks = document.querySelectorAll('.nav-link[data-view]');
   var navCountUpdates = document.getElementById('nav-count-updates');
   var navCountGallery = document.getElementById('nav-count-gallery');
   var navSyncDot = document.getElementById('nav-sync-dot');
+  var topbarTitle = document.getElementById('topbar-title');
   var topbarSyncPill = document.getElementById('topbar-sync-pill');
   var topbarQuickSaveBtn = document.getElementById('topbar-quick-save-btn');
   var logoutBtn = document.getElementById('logout-btn');
@@ -404,6 +399,7 @@
   var galleryStagedSummary = document.getElementById('gallery-staged-summary');
   var galleryStagedGrid = document.getElementById('gallery-staged-grid');
   var clearGalleryStagedBtn = document.getElementById('clear-gallery-staged-btn');
+  var saveGalleryBtn = document.getElementById('save-gallery-btn');
   var galleryStorageBadge = document.getElementById('gallery-storage-badge');
   var galleryTotalCount = document.getElementById('gallery-total-count');
   var gallerySearchInput = document.getElementById('gallery-search-input');
@@ -430,6 +426,11 @@
   var applyRawBtn = document.getElementById('apply-raw-json-btn');
   var rawAlert = document.getElementById('raw-json-alert');
 
+  var logoutModal = document.getElementById('logout-confirm-modal');
+  var logoutModalCopy = document.getElementById('logout-modal-copy');
+  var cancelLogoutBtn = document.getElementById('cancel-logout-btn');
+  var confirmLogoutBtn = document.getElementById('confirm-logout-btn');
+
   var deleteModal = document.getElementById('delete-confirm-modal');
   var deleteCopy = document.getElementById('delete-modal-copy');
   var cancelDeleteBtn = document.getElementById('cancel-delete-btn');
@@ -455,7 +456,7 @@
     toastTimer = setTimeout(function () { toastEl.hidden = true; }, 3000);
   }
 
-  /* ---------------- Auth ---------------- */
+  /* ---------------- Auth & Logout Popup ---------------- */
   togglePassBtn.addEventListener('click', function () {
     var show = passcodeInput.type === 'password';
     passcodeInput.type = show ? 'text' : 'password';
@@ -520,32 +521,78 @@
     }
   });
 
-  logoutBtn.addEventListener('click', function () {
+  function performLogout() {
+    logoutModal.hidden = true;
+    closeMobileSidebar();
     sessionStorage.removeItem(SESSION_AUTH_KEY);
     dashScreen.hidden = true;
     authScreen.hidden = false;
     authSubmitBtn.disabled = false;
     authSubmitBtn.textContent = 'Sign In';
+  }
+
+  logoutBtn.addEventListener('click', function () {
+    closeMobileSidebar();
+    var hasUnsaved = state.reelsDirty || state.galleryDirty;
+    logoutModalCopy.textContent = hasUnsaved && !state.folderHandle
+      ? 'You have unsaved changes in browser preview. Download JSON in Settings first or log out anyway?'
+      : 'Are you sure you want to log out of GP Admin?';
+    logoutModal.hidden = false;
   });
 
-  /* ---------------- View Tabs ---------------- */
+  cancelLogoutBtn.addEventListener('click', function () { logoutModal.hidden = true; });
+  confirmLogoutBtn.addEventListener('click', performLogout);
+
+  // Close any open modal with backdrop click or Escape
+  [logoutModal, deleteModal, galleryEditModal].forEach(function (modal) {
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) modal.hidden = true;
+    });
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    logoutModal.hidden = true;
+    deleteModal.hidden = true;
+    galleryEditModal.hidden = true;
+    closeMobileSidebar();
+  });
+
+  /* ---------------- Sidebar Navigation ---------------- */
+  var VIEW_TITLES = { updates: 'Updates', gallery: 'Gallery', settings: 'Settings' };
+
+  function closeMobileSidebar() {
+    sidebar.classList.remove('is-open');
+    sidebarBackdrop.hidden = true;
+  }
+
   function switchView(viewName) {
+    if (!VIEW_TITLES[viewName]) viewName = 'updates';
     state.currentView = viewName;
     document.querySelectorAll('.view-section').forEach(function (v) { v.hidden = true; });
     var target = document.getElementById('view-' + viewName);
     if (target) target.hidden = false;
-    navBtns.forEach(function (btn) {
+
+    navLinks.forEach(function (btn) {
       var active = btn.getAttribute('data-view') === viewName;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+
+    topbarTitle.textContent = VIEW_TITLES[viewName];
+    closeMobileSidebar();
   }
 
-  navBtns.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      switchView(btn.getAttribute('data-view'));
-    });
+  navLinks.forEach(function (btn) {
+    btn.addEventListener('click', function () { switchView(btn.getAttribute('data-view')); });
   });
+
+  mobileMenuBtn.addEventListener('click', function () {
+    sidebar.classList.add('is-open');
+    sidebarBackdrop.hidden = false;
+  });
+  sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
+  sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
   /* ---------------- Sync & Persistence ---------------- */
   function syncUpdatesBrowser() {
@@ -576,13 +623,13 @@
     if (state.folderHandle) {
       folderStatusBadge.textContent = 'Connected: ' + state.folderHandle.name;
       folderStatusBadge.className = 'mini-tag mini-tag--ok';
-      folderStatusText.textContent = 'Connected to "' + state.folderHandle.name + '". Auto-saving files.';
+      folderStatusText.textContent = 'Connected to "' + state.folderHandle.name + '". Auto-saving enabled.';
       galleryStorageBadge.textContent = 'Folder Auto-Save';
       galleryStorageBadge.className = 'mini-tag mini-tag--ok';
     } else {
       folderStatusBadge.textContent = 'Browser Sync';
       folderStatusBadge.className = 'mini-tag';
-      folderStatusText.textContent = 'Save updates & photos directly to disk (Chrome / Edge).';
+      folderStatusText.textContent = 'Save files & photos directly to disk (Chrome / Edge).';
       galleryStorageBadge.textContent = 'Ready';
       galleryStorageBadge.className = 'mini-tag';
     }
@@ -653,7 +700,7 @@
       state.folderHandle = dir;
       await writeReelsToDisk();
       await writeGalleryToDisk();
-      showToast('Folder connected & files saved.');
+      showToast('Folder connected & saved.');
     } catch (err) {
       if (err && err.name !== 'AbortError') showToast(err.message || 'Folder error.', true);
     }
@@ -675,22 +722,15 @@
     var blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
   }
 
   downloadJsonBtn.addEventListener('click', function () { downloadJsonFile('reels.json', state.items); showToast('Downloaded reels.json'); });
   downloadGalleryJsonBtn.addEventListener('click', function () { downloadJsonFile('gallery.json', state.galleryItems); showToast('Downloaded gallery.json'); });
-  copyJsonBtn.addEventListener('click', async function () {
-    try { await navigator.clipboard.writeText(JSON.stringify(state.items, null, 2)); showToast('Copied.'); } catch (e) {}
-  });
-  copyGalleryJsonBtn.addEventListener('click', async function () {
-    try { await navigator.clipboard.writeText(JSON.stringify(state.galleryItems, null, 2)); showToast('Copied.'); } catch (e) {}
-  });
+  copyJsonBtn.addEventListener('click', async function () { try { await navigator.clipboard.writeText(JSON.stringify(state.items, null, 2)); showToast('Copied'); } catch (e) {} });
+  copyGalleryJsonBtn.addEventListener('click', async function () { try { await navigator.clipboard.writeText(JSON.stringify(state.galleryItems, null, 2)); showToast('Copied'); } catch (e) {} });
   resetSourceBtn.addEventListener('click', function () { localStorage.removeItem(REELS_SYNC_KEY); initReelsData(); showToast('Reset.'); });
   resetGallerySourceBtn.addEventListener('click', function () { localStorage.removeItem(GALLERY_SYNC_KEY); initGalleryData(); showToast('Reset.'); });
 
@@ -725,7 +765,7 @@
     if (state.sourceMode === 'poster') {
       setTypeChoice('post', true);
       detectedTypePill.className = 'mini-tag mini-tag--post';
-      detectedTypePill.textContent = 'Post';
+      detectedTypePill.textContent = 'Post (8x10)';
     } else {
       updateUrlPill();
     }
@@ -739,14 +779,8 @@
     if (!skipHint && state.sourceMode === 'url') updateUrlPill();
   }
 
-  sourceSwitch.addEventListener('click', function (e) {
-    var b = e.target.closest('.seg-btn');
-    if (b) setSourceMode(b.getAttribute('data-source'));
-  });
-  typeSwitch.addEventListener('click', function (e) {
-    var b = e.target.closest('.seg-btn');
-    if (b) setTypeChoice(b.getAttribute('data-type-choice'));
-  });
+  sourceSwitch.addEventListener('click', function (e) { var b = e.target.closest('.seg-btn'); if (b) setSourceMode(b.getAttribute('data-source')); });
+  typeSwitch.addEventListener('click', function (e) { var b = e.target.closest('.seg-btn'); if (b) setTypeChoice(b.getAttribute('data-type-choice')); });
 
   function updateUrlPill() {
     var val = urlInput.value.trim();
@@ -774,6 +808,7 @@
 
   function clearStagedPoster() {
     state.stagedUpdatePoster = null;
+    state.editingPosterSrc = '';
     updatePosterFileInput.value = '';
     updatePosterEmpty.hidden = false;
     updatePosterPreviewWrap.hidden = true;
@@ -786,10 +821,11 @@
     try {
       var opt = await optimizeImageFile(files[0]);
       state.stagedUpdatePoster = opt;
+      state.editingPosterSrc = '';
       updatePosterPreviewImg.src = opt.dataUrl;
       updatePosterEmpty.hidden = true;
       updatePosterPreviewWrap.hidden = false;
-      if (!posterTitleInput.value.trim()) posterTitleInput.value = opt.suggestedTitle;
+      if (!posterTitleInput.value.trim()) posterTitleInput.value = cleanFilenameToTitle(opt.originalName, 'GP Interior Design');
       setTypeChoice('post', true);
     } catch (err) {
       formAlert.textContent = err.message || 'Image error.';
@@ -830,15 +866,14 @@
   previewBtn.addEventListener('click', function () {
     formAlert.hidden = true;
     if (state.sourceMode === 'poster') {
-      if (!state.stagedUpdatePoster) { formAlert.textContent = 'Select a poster image first.'; formAlert.hidden = false; return; }
+      var previewSrc = state.stagedUpdatePoster ? state.stagedUpdatePoster.dataUrl : resolveAdminAssetPreview(state.editingPosterSrc);
+      if (!previewSrc) { formAlert.textContent = 'Select a poster image first.'; formAlert.hidden = false; return; }
       previewStage.hidden = false;
       previewStage.textContent = '';
       var img = document.createElement('img');
-      img.src = state.stagedUpdatePoster.dataUrl;
-      img.style.maxWidth = '280px';
-      img.style.borderRadius = '8px';
-      img.style.display = 'block';
-      img.style.margin = '0 auto';
+      img.src = previewSrc;
+      img.className = 'preview-poster-8x10';
+      img.alt = '8x10 Poster Preview';
       previewStage.appendChild(img);
       return;
     }
@@ -861,23 +896,14 @@
       bq.setAttribute('data-instgrm-permalink', 'https://www.instagram.com/' + parsed.embedPrefix + '/' + parsed.shortcode + '/?utm_source=ig_embed');
       bq.setAttribute('data-instgrm-version', '14');
       var a = document.createElement('a');
-      a.href = parsed.canonicalUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = parsed.canonicalUrl;
+      a.href = parsed.canonicalUrl; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = parsed.canonicalUrl;
       bq.appendChild(a);
       previewStage.appendChild(bq);
-      loadInstagramEmbedScriptOnce(function (ok) {
-        if (ok && window.instgrm && window.instgrm.Embeds) window.instgrm.Embeds.process(previewStage);
-      });
+      loadInstagramEmbedScriptOnce(function (ok) { if (ok && window.instgrm && window.instgrm.Embeds) window.instgrm.Embeds.process(previewStage); });
     } else {
       var extLink = document.createElement('a');
-      extLink.href = parsed.canonicalUrl;
-      extLink.target = '_blank';
-      extLink.rel = 'noopener noreferrer';
-      extLink.className = 'btn btn-outline btn-xs';
-      extLink.style.marginLeft = '10px';
-      extLink.textContent = 'Open Link \u2197';
+      extLink.href = parsed.canonicalUrl; extLink.target = '_blank'; extLink.rel = 'noopener noreferrer';
+      extLink.className = 'btn btn-outline btn-xs'; extLink.style.marginLeft = '10px'; extLink.textContent = 'Open Link \u2197';
       previewStage.appendChild(extLink);
     }
   });
@@ -907,44 +933,87 @@
     var editingId = editingIdInput.value;
     var isPublished = publishedInput.checked;
 
-    if (state.sourceMode === 'poster') {
-      var pTitle = sanitizePlainText(posterTitleInput.value, 'GP Interiors Update');
-      var linkTarget = DEFAULT_IG_PROFILE;
-      var rawLink = posterLinkInput.value.trim();
-      if (rawLink) {
-        var check = parseSocialUrl(rawLink, 'post');
-        if (!check.ok) { formAlert.textContent = check.error; formAlert.hidden = false; return; }
-        linkTarget = check.canonicalUrl;
+    saveEntryBtn.disabled = true;
+    try {
+      if (state.sourceMode === 'poster') {
+        var pTitle = sanitizePlainText(posterTitleInput.value, 'GP Interiors Update');
+        var linkTarget = DEFAULT_IG_PROFILE;
+        var rawLink = posterLinkInput.value.trim();
+        if (rawLink) {
+          var check = parseSocialUrl(rawLink, 'post');
+          if (!check.ok) { formAlert.textContent = check.error; formAlert.hidden = false; return; }
+          linkTarget = check.canonicalUrl;
+        }
+
+        if (editingId) {
+          var ep = state.items.find(function (i) { return i.id === editingId; });
+          if (ep) {
+            ep.title = pTitle;
+            ep.url = linkTarget;
+            ep.published = isPublished;
+            ep.type = 'post';
+            if (state.stagedUpdatePoster) {
+              var np = await saveImageAssetToFolder(['images', 'update_post'], slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext), state.stagedUpdatePoster.blob);
+              ep.image = np || state.stagedUpdatePoster.dataUrl;
+            }
+            state.reelsDirty = true;
+            resetUpdatesForm();
+            syncUpdatesAll();
+            await writeReelsToDisk();
+            showToast('Updated.');
+            return;
+          }
+        }
+
+        if (!state.stagedUpdatePoster) { formAlert.textContent = 'Select a poster image.'; formAlert.hidden = false; return; }
+        var sp = await saveImageAssetToFolder(['images', 'update_post'], slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext), state.stagedUpdatePoster.blob);
+        state.items.unshift({
+          id: nextPrefixedId(state.items, 'ig'),
+          url: linkTarget,
+          image: sp || state.stagedUpdatePoster.dataUrl,
+          type: 'post',
+          title: pTitle,
+          date: todayIsoDate(),
+          published: isPublished,
+          sortOrder: 1,
+          createdAt: new Date().toISOString()
+        });
+        normalizeSortOrder(state.items);
+        state.reelsDirty = true;
+        resetUpdatesForm();
+        syncUpdatesAll();
+        await writeReelsToDisk();
+        showToast('Added Post.');
+        return;
       }
+
+      var title = sanitizePlainText(titleInput.value, '');
+      var forcedType = state.typeChoice === 'auto' ? null : state.typeChoice;
+      var parsed = parseSocialUrl(urlInput.value, forcedType);
+      if (!parsed.ok) { formAlert.textContent = parsed.error; formAlert.hidden = false; return; }
 
       if (editingId) {
-        var ep = state.items.find(function (i) { return i.id === editingId; });
-        if (ep) {
-          ep.title = pTitle;
-          ep.url = linkTarget;
-          ep.published = isPublished;
-          ep.type = 'post';
-          if (state.stagedUpdatePoster) {
-            var np = await saveImageAssetToFolder(['images', 'update_post'], slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext), state.stagedUpdatePoster.blob);
-            ep.image = np || state.stagedUpdatePoster.dataUrl;
-          }
-          state.reelsDirty = true;
-          resetUpdatesForm();
-          syncUpdatesAll();
-          await writeReelsToDisk();
-          showToast('Saved.');
-          return;
+        var target = state.items.find(function (i) { return i.id === editingId; });
+        if (target) {
+          delete target.image;
+          target.url = parsed.canonicalUrl;
+          target.type = parsed.type;
+          target.title = title;
+          target.published = isPublished;
         }
+        state.reelsDirty = true;
+        resetUpdatesForm();
+        syncUpdatesAll();
+        await writeReelsToDisk();
+        showToast('Updated.');
+        return;
       }
 
-      if (!state.stagedUpdatePoster) { formAlert.textContent = 'Select a poster image.'; formAlert.hidden = false; return; }
-      var sp = await saveImageAssetToFolder(['images', 'update_post'], slugFilename(state.stagedUpdatePoster.originalName, state.stagedUpdatePoster.ext), state.stagedUpdatePoster.blob);
       state.items.unshift({
         id: nextPrefixedId(state.items, 'ig'),
-        url: linkTarget,
-        image: sp || state.stagedUpdatePoster.dataUrl,
-        type: 'post',
-        title: pTitle,
+        url: parsed.canonicalUrl,
+        type: parsed.type,
+        title: title,
         date: todayIsoDate(),
         published: isPublished,
         sortOrder: 1,
@@ -955,48 +1024,10 @@
       resetUpdatesForm();
       syncUpdatesAll();
       await writeReelsToDisk();
-      showToast('Added Post.');
-      return;
+      showToast('Added ' + (parsed.type === 'reel' ? 'Reel' : 'Post') + '.');
+    } finally {
+      saveEntryBtn.disabled = false;
     }
-
-    var title = sanitizePlainText(titleInput.value, '');
-    var forcedType = state.typeChoice === 'auto' ? null : state.typeChoice;
-    var parsed = parseSocialUrl(urlInput.value, forcedType);
-    if (!parsed.ok) { formAlert.textContent = parsed.error; formAlert.hidden = false; return; }
-
-    if (editingId) {
-      var target = state.items.find(function (i) { return i.id === editingId; });
-      if (target) {
-        delete target.image;
-        target.url = parsed.canonicalUrl;
-        target.type = parsed.type;
-        target.title = title;
-        target.published = isPublished;
-      }
-      state.reelsDirty = true;
-      resetUpdatesForm();
-      syncUpdatesAll();
-      await writeReelsToDisk();
-      showToast('Updated.');
-      return;
-    }
-
-    state.items.unshift({
-      id: nextPrefixedId(state.items, 'ig'),
-      url: parsed.canonicalUrl,
-      type: parsed.type,
-      title: title,
-      date: todayIsoDate(),
-      published: isPublished,
-      sortOrder: 1,
-      createdAt: new Date().toISOString()
-    });
-    normalizeSortOrder(state.items);
-    state.reelsDirty = true;
-    resetUpdatesForm();
-    syncUpdatesAll();
-    await writeReelsToDisk();
-    showToast('Added ' + (parsed.type === 'reel' ? 'Reel' : 'Post') + '.');
   });
 
   async function commitUpdatesMutation(msg) {
@@ -1032,7 +1063,7 @@
 
   function createRowThumb(item) {
     var box = document.createElement('div');
-    box.className = 'row-thumb';
+    box.className = 'row-thumb' + (item.image ? ' row-thumb--poster' : '');
     if (item.image) {
       var img = document.createElement('img');
       img.src = resolveAdminAssetPreview(item.image);
@@ -1104,19 +1135,12 @@
 
       var orderCol = document.createElement('div');
       orderCol.className = 'row-order';
-      var grip = document.createElement('span');
-      grip.className = 'drag-grip';
-      grip.textContent = '::';
-      var num = document.createElement('span');
-      num.className = 'order-num';
-      num.textContent = '#' + (globalIndex + 1);
-      var movePair = document.createElement('div');
-      movePair.className = 'move-pair';
-      var up = document.createElement('button');
-      up.type = 'button'; up.className = 'mini-btn'; up.textContent = '▲'; up.disabled = globalIndex === 0;
+      var grip = document.createElement('span'); grip.className = 'drag-grip'; grip.textContent = '::';
+      var num = document.createElement('span'); num.className = 'order-num'; num.textContent = '#' + (globalIndex + 1);
+      var movePair = document.createElement('div'); movePair.className = 'move-pair';
+      var up = document.createElement('button'); up.type = 'button'; up.className = 'mini-btn'; up.textContent = '▲'; up.disabled = globalIndex === 0;
       up.addEventListener('click', function () { moveUpdatesItem(item.id, -1); });
-      var down = document.createElement('button');
-      down.type = 'button'; down.className = 'mini-btn'; down.textContent = '▼'; down.disabled = globalIndex === state.items.length - 1;
+      var down = document.createElement('button'); down.type = 'button'; down.className = 'mini-btn'; down.textContent = '▼'; down.disabled = globalIndex === state.items.length - 1;
       down.addEventListener('click', function () { moveUpdatesItem(item.id, 1); });
       movePair.appendChild(up); movePair.appendChild(down);
       orderCol.appendChild(grip); orderCol.appendChild(num); orderCol.appendChild(movePair);
@@ -1125,50 +1149,42 @@
 
       var bodyCol = document.createElement('div');
       bodyCol.className = 'row-body';
-      var topRow = document.createElement('div');
-      topRow.className = 'row-top';
+      var topRow = document.createElement('div'); topRow.className = 'row-top';
       var typePill = document.createElement('span');
       typePill.className = 'mini-tag ' + (item.type === 'reel' ? 'mini-tag--reel' : 'mini-tag--post');
       typePill.textContent = item.type === 'reel' ? 'Reel' : 'Post';
-      var titleEl = document.createElement('span');
-      titleEl.className = 'row-title';
+      var titleEl = document.createElement('span'); titleEl.className = 'row-title';
       titleEl.textContent = item.title || (item.type === 'reel' ? 'Untitled Reel' : 'Untitled Post');
       topRow.appendChild(typePill);
       if (!item.published) {
-        var hiddenPill = document.createElement('span');
-        hiddenPill.className = 'mini-tag';
-        hiddenPill.textContent = 'Hidden';
+        var hiddenPill = document.createElement('span'); hiddenPill.className = 'mini-tag'; hiddenPill.textContent = 'Hidden';
         topRow.appendChild(hiddenPill);
       }
       topRow.appendChild(titleEl);
       bodyCol.appendChild(topRow);
 
       var link = document.createElement('a');
-      link.className = 'row-url';
-      link.href = item.url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = item.url;
+      link.className = 'row-url'; link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      link.textContent = item.image && !item.image.startsWith('data:') ? item.image : item.url;
       bodyCol.appendChild(link);
 
-      var btns = document.createElement('div');
-      btns.className = 'btn-row';
-      var pubBtn = document.createElement('button');
-      pubBtn.type = 'button'; pubBtn.className = 'btn btn-outline btn-xs';
+      var btns = document.createElement('div'); btns.className = 'btn-row';
+      var pubBtn = document.createElement('button'); pubBtn.type = 'button'; pubBtn.className = 'btn btn-outline btn-xs';
       pubBtn.textContent = item.published ? 'Hide' : 'Publish';
       pubBtn.addEventListener('click', function () {
         item.published = !item.published;
         commitUpdatesMutation(item.published ? 'Published' : 'Hidden');
       });
 
-      var editBtn = document.createElement('button');
-      editBtn.type = 'button'; editBtn.className = 'btn btn-outline btn-xs'; editBtn.textContent = 'Edit';
+      var editBtn = document.createElement('button'); editBtn.type = 'button'; editBtn.className = 'btn btn-outline btn-xs'; editBtn.textContent = 'Edit';
       editBtn.addEventListener('click', function () {
         editingIdInput.value = item.id;
         publishedInput.checked = Boolean(item.published);
         publishedLabelText.textContent = item.published ? 'Published' : 'Hidden';
         if (item.image) {
           setSourceMode('poster');
+          state.stagedUpdatePoster = null;
+          state.editingPosterSrc = item.image;
           posterTitleInput.value = item.title || '';
           posterLinkInput.value = item.url || DEFAULT_IG_PROFILE;
           updatePosterPreviewImg.src = resolveAdminAssetPreview(item.image);
@@ -1176,6 +1192,7 @@
           updatePosterPreviewWrap.hidden = false;
         } else {
           setSourceMode('url');
+          state.editingPosterSrc = '';
           urlInput.value = item.url;
           titleInput.value = item.title || '';
           setTypeChoice(item.type === 'post' || item.type === 'reel' ? item.type : 'auto', false);
@@ -1186,8 +1203,7 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
 
-      var delBtn = document.createElement('button');
-      delBtn.type = 'button'; delBtn.className = 'btn btn-danger-ghost btn-xs'; delBtn.textContent = 'Delete';
+      var delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'btn btn-danger-ghost btn-xs'; delBtn.textContent = 'Delete';
       delBtn.addEventListener('click', function () {
         state.pendingDelete = { kind: 'reels', id: item.id };
         deleteCopy.textContent = 'Remove #' + (globalIndex + 1) + ' (' + (item.title || item.url) + ')?';
@@ -1206,10 +1222,12 @@
     if (state.stagedGalleryFiles.length === 0) { galleryStagedWrap.hidden = true; return; }
     galleryStagedWrap.hidden = false;
     galleryStagedSummary.textContent = state.stagedGalleryFiles.length + ' photo(s) ready';
+    var cat = galleryCategoryInput.value || 'GP Interior';
     state.stagedGalleryFiles.forEach(function (f) {
       var card = document.createElement('div'); card.className = 'staged-thumb-card';
-      var img = document.createElement('img'); img.src = f.dataUrl; img.alt = f.suggestedTitle;
-      var info = document.createElement('div'); info.className = 'staged-thumb-info'; info.textContent = f.suggestedTitle;
+      var img = document.createElement('img'); img.src = f.dataUrl; img.alt = '';
+      var info = document.createElement('div'); info.className = 'staged-thumb-info';
+      info.textContent = cleanFilenameToTitle(f.originalName, cat);
       card.appendChild(img); card.appendChild(info);
       galleryStagedGrid.appendChild(card);
     });
@@ -1253,48 +1271,55 @@
       return;
     }
 
-    var count = 0;
-    for (var i = state.stagedGalleryFiles.length - 1; i >= 0; i--) {
-      var f = state.stagedGalleryFiles[i];
-      var fTitle = customTitle ? (state.stagedGalleryFiles.length > 1 ? customTitle + ' #' + (i + 1) : customTitle) : f.suggestedTitle;
-      var diskPath = await saveImageAssetToFolder(['images', 'gallery'], slugFilename(f.originalName, f.ext), f.blob);
-      state.galleryItems.unshift({
-        id: nextPrefixedId(state.galleryItems, 'gal'),
-        image: diskPath || f.dataUrl,
-        title: fTitle,
-        category: category,
-        date: todayIsoDate(),
-        published: isPublished,
-        sortOrder: 1,
-        createdAt: new Date().toISOString()
-      });
-      count += 1;
-    }
+    saveGalleryBtn.disabled = true;
+    try {
+      var count = 0;
+      for (var i = state.stagedGalleryFiles.length - 1; i >= 0; i--) {
+        var f = state.stagedGalleryFiles[i];
+        var fTitle = customTitle
+          ? (state.stagedGalleryFiles.length > 1 ? customTitle + ' #' + (i + 1) : customTitle)
+          : cleanFilenameToTitle(f.originalName, category);
+        var diskPath = await saveImageAssetToFolder(['images', 'gallery'], slugFilename(f.originalName, f.ext), f.blob);
+        state.galleryItems.unshift({
+          id: nextPrefixedId(state.galleryItems, 'gal'),
+          image: diskPath || f.dataUrl,
+          title: fTitle,
+          category: category,
+          date: todayIsoDate(),
+          published: isPublished,
+          sortOrder: 1,
+          createdAt: new Date().toISOString()
+        });
+        count += 1;
+      }
 
-    if (manualPath) {
-      state.galleryItems.unshift({
-        id: nextPrefixedId(state.galleryItems, 'gal'),
-        image: manualPath,
-        title: customTitle || category,
-        category: category,
-        date: todayIsoDate(),
-        published: isPublished,
-        sortOrder: 1,
-        createdAt: new Date().toISOString()
-      });
-      count += 1;
-    }
+      if (manualPath) {
+        state.galleryItems.unshift({
+          id: nextPrefixedId(state.galleryItems, 'gal'),
+          image: manualPath,
+          title: customTitle || category,
+          category: category,
+          date: todayIsoDate(),
+          published: isPublished,
+          sortOrder: 1,
+          createdAt: new Date().toISOString()
+        });
+        count += 1;
+      }
 
-    normalizeSortOrder(state.galleryItems);
-    state.stagedGalleryFiles = [];
-    galleryForm.reset();
-    galleryPublishedInput.checked = true;
-    galleryPubLabel.textContent = 'Published';
-    renderStagedGalleryQueue();
-    state.galleryDirty = true;
-    syncGalleryAll();
-    await writeGalleryToDisk();
-    showToast('Uploaded ' + count + ' photo(s).');
+      normalizeSortOrder(state.galleryItems);
+      state.stagedGalleryFiles = [];
+      galleryForm.reset();
+      galleryPublishedInput.checked = true;
+      galleryPubLabel.textContent = 'Published';
+      renderStagedGalleryQueue();
+      state.galleryDirty = true;
+      syncGalleryAll();
+      await writeGalleryToDisk();
+      showToast('Uploaded ' + count + ' photo(s).');
+    } finally {
+      saveGalleryBtn.disabled = false;
+    }
   });
 
   async function commitGalleryMutation(msg) {
@@ -1317,6 +1342,15 @@
 
   gallerySearchInput.addEventListener('input', function () { state.gallerySearch = gallerySearchInput.value.trim().toLowerCase(); renderGalleryGrid(); });
   galleryFilterCategory.addEventListener('change', function () { state.galleryCategoryFilter = galleryFilterCategory.value || 'all'; renderGalleryGrid(); });
+
+  function openGalleryEditModal(item) {
+    modalGalleryId.value = item.id;
+    modalGalleryImg.src = resolveAdminAssetPreview(item.image);
+    modalGalleryTitle.value = item.title || '';
+    modalGalleryCategory.value = item.category || 'Interior Showcase';
+    modalGalleryPublished.checked = Boolean(item.published);
+    galleryEditModal.hidden = false;
+  }
 
   function renderGalleryGrid() {
     adminGalleryGrid.textContent = '';
@@ -1365,6 +1399,7 @@
       });
 
       var media = document.createElement('div'); media.className = 'gal-media';
+      media.addEventListener('click', function () { openGalleryEditModal(item); });
       var img = document.createElement('img'); img.src = resolveAdminAssetPreview(item.image); img.alt = item.title || ''; img.loading = 'lazy';
       var num = document.createElement('span'); num.className = 'gal-num'; num.textContent = '#' + (globalIndex + 1);
       media.appendChild(img); media.appendChild(num);
@@ -1393,14 +1428,7 @@
       vis.textContent = item.published ? 'Hide' : 'Show';
       vis.addEventListener('click', function () { item.published = !item.published; commitGalleryMutation(item.published ? 'Published' : 'Hidden'); });
       var edt = document.createElement('button'); edt.type = 'button'; edt.className = 'btn btn-outline btn-xs'; edt.textContent = 'Edit';
-      edt.addEventListener('click', function () {
-        modalGalleryId.value = item.id;
-        modalGalleryImg.src = resolveAdminAssetPreview(item.image);
-        modalGalleryTitle.value = item.title || '';
-        modalGalleryCategory.value = item.category || 'Interior Showcase';
-        modalGalleryPublished.checked = Boolean(item.published);
-        galleryEditModal.hidden = false;
-      });
+      edt.addEventListener('click', function () { openGalleryEditModal(item); });
       var del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn-danger-ghost btn-xs'; del.textContent = 'Delete';
       del.addEventListener('click', function () {
         state.pendingDelete = { kind: 'gallery', id: item.id };

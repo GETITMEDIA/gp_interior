@@ -59,335 +59,373 @@
     </section>
   </main>
 
-  <!-- Admin App -->
+  <!-- Sidebar Admin Workspace -->
   <div id="admin-dashboard-screen" class="app-shell" hidden>
-    <!-- Clean Top Navigation Bar -->
-    <header class="app-header">
-      <div class="app-header-inner">
-        <div class="brand-cluster">
-          <img src="images/GP LOGO update.png" alt="GP Interior" class="brand-logo" />
-          <span class="brand-title">GP Admin</span>
-        </div>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
-        <nav class="main-tabs" role="tablist" aria-label="Admin sections">
-          <button type="button" class="tab-btn is-active" data-view="updates" role="tab" aria-selected="true">
-            <span>Updates</span>
-            <span id="nav-count-updates" class="tab-count">0</span>
-          </button>
-          <button type="button" class="tab-btn" data-view="gallery" role="tab" aria-selected="false">
-            <span>Gallery</span>
-            <span id="nav-count-gallery" class="tab-count">0</span>
-          </button>
-          <button type="button" class="tab-btn" data-view="settings" role="tab" aria-selected="false">
-            <span>Settings</span>
-            <span id="nav-sync-dot" class="sync-dot" hidden title="Unsaved changes"></span>
-          </button>
-        </nav>
-
-        <div class="header-actions">
-          <span id="topbar-sync-pill" class="sync-badge">Synced</span>
-          <button type="button" id="topbar-quick-save-btn" class="btn btn-primary btn-sm" hidden>Save</button>
-          <a href="update.html" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm hide-xs">Updates &#8599;</a>
-          <a href="gallery.html" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm hide-xs">Gallery &#8599;</a>
-          <button type="button" id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
-        </div>
+    <!-- Left Sidebar -->
+    <aside id="admin-sidebar" class="admin-sidebar" aria-label="Sidebar Navigation">
+      <div class="sidebar-brand">
+        <img src="images/GP LOGO update.png" alt="GP Interior" class="sidebar-logo" />
+        <span class="sidebar-brand-title">GP Admin</span>
+        <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Close sidebar">&times;</button>
       </div>
-    </header>
 
-    <main class="app-main">
-      <!-- ======================= VIEW 1: UPDATES ======================= -->
-      <section id="view-updates" class="view-section">
-        <!-- Add / Edit Form Card -->
-        <div class="card">
-          <div class="card-head">
-            <h2 id="add-heading" class="card-title">Add Update</h2>
-            <div class="head-controls">
-              <div class="seg-group" id="update-source-switch" role="group" aria-label="Source type">
-                <button type="button" class="seg-btn is-active" data-source="url">URL Link</button>
-                <button type="button" class="seg-btn" data-source="poster">Poster Image</button>
-              </div>
-              <div class="seg-group" id="update-type-switch" role="group" aria-label="Section type">
-                <button type="button" class="seg-btn is-active" data-type-choice="auto">Auto</button>
-                <button type="button" class="seg-btn" data-type-choice="post">Post</button>
-                <button type="button" class="seg-btn" data-type-choice="reel">Reel</button>
-              </div>
-            </div>
-          </div>
+      <nav class="sidebar-nav" role="tablist" aria-label="Admin sections">
+        <button type="button" class="nav-link is-active" data-view="updates" role="tab" aria-selected="true">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+          <span>Updates</span>
+          <span id="nav-count-updates" class="nav-count">0</span>
+        </button>
 
-          <div id="reel-form-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
+        <button type="button" class="nav-link" data-view="gallery" role="tab" aria-selected="false">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <span>Gallery</span>
+          <span id="nav-count-gallery" class="nav-count">0</span>
+        </button>
 
-          <form id="reel-editor-form" class="compact-form" novalidate>
-            <input type="hidden" id="editing-reel-id" />
+        <button type="button" class="nav-link" data-view="settings" role="tab" aria-selected="false">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85.99 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+          <span id="nav-sync-dot" class="sync-dot" hidden title="Unsaved changes"></span>
+        </button>
+      </nav>
 
-            <!-- URL Mode -->
-            <div id="composer-url-pane" class="form-row-2">
-              <div class="form-group">
-                <div class="label-split">
-                  <label for="reel-url-input" class="form-label">URL</label>
-                  <span id="detected-type-pill" class="mini-tag">Ready</span>
-                </div>
-                <input
-                  id="reel-url-input"
-                  type="url"
-                  class="form-control"
-                  placeholder="https://www.instagram.com/reel/... or /p/... or YouTube / Facebook"
-                />
-              </div>
+      <div class="sidebar-footer">
+        <a href="update.html" target="_blank" rel="noopener noreferrer" class="sidebar-site-link">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>Updates Page</span>
+        </a>
 
-              <div class="form-group">
-                <label for="reel-title-input" class="form-label">Title <span class="muted">(Optional)</span></label>
-                <input
-                  id="reel-title-input"
-                  type="text"
-                  maxlength="120"
-                  class="form-control"
-                  placeholder="e.g. Modular Kitchen"
-                />
-              </div>
-            </div>
+        <a href="gallery.html" target="_blank" rel="noopener noreferrer" class="sidebar-site-link">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>Gallery Page</span>
+        </a>
 
-            <!-- Poster Upload Mode -->
-            <div id="composer-poster-pane" class="poster-row" hidden>
-              <div id="update-poster-dropzone" class="drop-box drop-box--sm" tabindex="0">
-                <input id="update-poster-file-input" type="file" accept="image/*" hidden />
-                <div id="update-poster-empty" class="drop-empty">
-                  <span>Drop poster image or <u>browse</u> (adds to Posts)</span>
-                </div>
-                <div id="update-poster-preview-wrap" class="drop-preview" hidden>
-                  <img id="update-poster-preview-img" src="" alt="Preview" />
-                  <button type="button" id="clear-update-poster-btn" class="btn btn-outline btn-xs">Change</button>
-                </div>
-              </div>
+        <button type="button" id="logout-btn" class="sidebar-logout-btn">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Logout</span>
+        </button>
+      </div>
+    </aside>
 
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="poster-title-input" class="form-label">Title</label>
-                  <input id="poster-title-input" type="text" maxlength="120" class="form-control" placeholder="e.g. PVC Pooja Unit" />
-                </div>
-                <div class="form-group">
-                  <label for="poster-link-input" class="form-label">Click Link <span class="muted">(Optional)</span></label>
-                  <input id="poster-link-input" type="url" class="form-control" placeholder="https://www.instagram.com/gp_interiors_pondy/" />
-                </div>
-              </div>
-            </div>
-
-            <div class="form-actions-bar">
-              <label class="switch-label" for="reel-published-input">
-                <input id="reel-published-input" type="checkbox" class="switch-checkbox" checked />
-                <span class="switch-track"></span>
-                <span id="published-label-text" class="switch-text">Published</span>
-              </label>
-
-              <div class="btn-row">
-                <button type="button" id="preview-before-save-btn" class="btn btn-outline btn-sm">Preview</button>
-                <button type="button" id="reset-form-btn" class="btn btn-outline btn-sm" hidden>Cancel</button>
-                <button type="submit" id="save-reel-entry-btn" class="btn btn-primary btn-sm">Save &amp; Publish</button>
-              </div>
-            </div>
-
-            <div id="pre-save-preview-stage" class="preview-box" hidden></div>
-          </form>
+    <!-- Main Area -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu">
+            <span></span><span></span><span></span>
+          </button>
+          <h1 id="topbar-title" class="page-heading">Updates</h1>
         </div>
 
-        <!-- Feed List Card -->
-        <div class="card">
-          <div class="list-head">
-            <div class="admin-filter-pills" id="admin-filter-tabs">
-              <button type="button" class="pill is-active" data-filter="all">All (<span id="stat-all-tab">0</span>)</button>
-              <button type="button" class="pill" data-filter="reel">Reels (<span id="stat-reels">0</span>)</button>
-              <button type="button" class="pill" data-filter="post">Posts (<span id="stat-posts">0</span>)</button>
-              <button type="button" class="pill" data-filter="hidden">Hidden (<span id="stat-hidden">0</span>)</button>
-            </div>
-
-            <input id="updates-search-input" type="search" class="form-control search-field" placeholder="Search..." aria-label="Search updates" />
-          </div>
-
-          <div id="admin-reels-empty" class="empty-state" hidden>No items found.</div>
-          <div id="admin-reels-list" class="items-list"></div>
+        <div class="top-bar-right">
+          <span id="topbar-sync-pill" class="sync-badge">Synced</span>
+          <button type="button" id="topbar-quick-save-btn" class="btn btn-primary btn-sm" hidden>Export</button>
         </div>
-      </section>
+      </header>
 
-      <!-- ======================= VIEW 2: GALLERY ======================= -->
-      <section id="view-gallery" class="view-section" hidden>
-        <!-- Upload Card -->
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Upload Gallery Photos</h2>
-            <span id="gallery-storage-badge" class="mini-tag">Ready</span>
-          </div>
-
-          <div id="gallery-form-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
-
-          <form id="gallery-upload-form" class="compact-form" novalidate>
-            <div class="gallery-form-grid">
-              <div id="gallery-dropzone" class="drop-box" tabindex="0">
-                <input id="gallery-file-input" type="file" accept="image/*" multiple hidden />
-                <div class="drop-empty">
-                  <strong>Drop photos here or <u>click to browse</u></strong>
-                  <span class="muted">JPG, PNG, WebP (single or multiple)</span>
-                </div>
-              </div>
-
-              <div class="gallery-inputs">
-                <div class="form-group">
-                  <label for="gallery-category-input" class="form-label">Category</label>
-                  <select id="gallery-category-input" class="form-control">
-                    <option value="Modular Kitchen">Modular Kitchen</option>
-                    <option value="Wardrobe">Wardrobe &amp; Cupboards</option>
-                    <option value="TV Unit">TV Unit</option>
-                    <option value="Pooja Room">Pooja Room</option>
-                    <option value="Bedroom">Bedroom</option>
-                    <option value="False Ceiling">False Ceiling</option>
-                    <option value="Doors & Windows">Doors &amp; Windows</option>
-                    <option value="Interior Showcase" selected>Interior Showcase</option>
-                  </select>
-                </div>
-
-                <div class="form-group">
-                  <label for="gallery-title-input" class="form-label">Title <span class="muted">(Optional)</span></label>
-                  <input id="gallery-title-input" type="text" maxlength="120" class="form-control" placeholder="e.g. White Modular Kitchen" />
-                </div>
-
-                <div class="form-group">
-                  <label for="gallery-path-input" class="form-label">Or Image Path <span class="muted">(Optional)</span></label>
-                  <input id="gallery-path-input" type="text" class="form-control" placeholder="images/..." />
-                </div>
-              </div>
-            </div>
-
-            <div id="gallery-staged-wrap" class="staged-strip" hidden>
-              <div class="staged-head">
-                <span id="gallery-staged-summary" class="mini-tag mini-tag--ok"></span>
-                <button type="button" id="clear-gallery-staged-btn" class="btn btn-outline btn-xs">Clear</button>
-              </div>
-              <div id="gallery-staged-grid" class="staged-grid"></div>
-            </div>
-
-            <div class="form-actions-bar">
-              <label class="switch-label" for="gallery-published-input">
-                <input id="gallery-published-input" type="checkbox" class="switch-checkbox" checked />
-                <span class="switch-track"></span>
-                <span id="gallery-pub-label" class="switch-text">Published</span>
-              </label>
-
-              <button type="submit" id="save-gallery-btn" class="btn btn-primary btn-sm">Upload Photos</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- Gallery Grid Card -->
-        <div class="card">
-          <div class="list-head">
-            <h3 class="card-title">Photos (<span id="gallery-total-count">0</span>)</h3>
-            <div class="head-controls">
-              <select id="gallery-filter-category" class="form-control filter-dropdown" aria-label="Filter category">
-                <option value="all">All Categories</option>
-                <option value="Modular Kitchen">Modular Kitchen</option>
-                <option value="Wardrobe">Wardrobe &amp; Cupboards</option>
-                <option value="TV Unit">TV Unit</option>
-                <option value="Pooja Room">Pooja Room</option>
-                <option value="Bedroom">Bedroom</option>
-                <option value="False Ceiling">False Ceiling</option>
-                <option value="Doors & Windows">Doors &amp; Windows</option>
-                <option value="Interior Showcase">Interior Showcase</option>
-              </select>
-              <input id="gallery-search-input" type="search" class="form-control search-field" placeholder="Search..." aria-label="Search gallery" />
-            </div>
-          </div>
-
-          <div id="admin-gallery-empty" class="empty-state" hidden>No gallery photos found.</div>
-          <div id="admin-gallery-grid" class="gallery-grid"></div>
-        </div>
-      </section>
-
-      <!-- ======================= VIEW 3: SETTINGS & FILES ======================= -->
-      <section id="view-settings" class="view-section" hidden>
-        <div class="settings-grid">
-          <!-- Folder & File Export -->
+      <main class="app-main">
+        <!-- ======================= VIEW 1: UPDATES ======================= -->
+        <section id="view-updates" class="view-section">
+          <!-- Add / Edit Form Card -->
           <div class="card">
             <div class="card-head">
-              <h2 class="card-title">Save &amp; Export</h2>
-              <span id="folder-status-badge" class="mini-tag">Browser Sync</span>
-            </div>
-
-            <div class="settings-stack">
-              <div class="setting-row">
-                <div>
-                  <div class="setting-name">Project Folder Auto-Save</div>
-                  <div id="folder-status-text" class="muted small">Save updates &amp; photos directly to disk (Chrome / Edge).</div>
+              <h2 id="add-heading" class="card-title">Add Update</h2>
+              <div class="head-controls">
+                <div class="seg-group" id="update-source-switch" role="group" aria-label="Source type">
+                  <button type="button" class="seg-btn is-active" data-source="url">URL Link</button>
+                  <button type="button" class="seg-btn" data-source="poster">Poster Image (8&times;10)</button>
                 </div>
-                <div class="btn-row">
-                  <button type="button" id="connect-folder-btn" class="btn btn-primary btn-sm">Connect Folder</button>
-                  <button type="button" id="save-all-connected-btn" class="btn btn-outline btn-sm" hidden>Save All Now</button>
-                </div>
-              </div>
-
-              <div class="setting-row">
-                <div>
-                  <div class="setting-name">Updates File (<code>data/reels.json</code>)</div>
-                </div>
-                <div class="btn-row">
-                  <button type="button" id="download-json-btn" class="btn btn-outline btn-xs">Download</button>
-                  <button type="button" id="copy-json-btn" class="btn btn-outline btn-xs">Copy</button>
-                  <button type="button" id="reset-source-btn" class="btn btn-danger-ghost btn-xs" hidden>Reset</button>
-                </div>
-              </div>
-
-              <div class="setting-row">
-                <div>
-                  <div class="setting-name">Gallery File (<code>data/gallery.json</code>)</div>
-                </div>
-                <div class="btn-row">
-                  <button type="button" id="download-gallery-json-btn" class="btn btn-outline btn-xs">Download</button>
-                  <button type="button" id="copy-gallery-json-btn" class="btn btn-outline btn-xs">Copy</button>
-                  <button type="button" id="reset-gallery-source-btn" class="btn btn-danger-ghost btn-xs" hidden>Reset</button>
+                <div class="seg-group" id="update-type-switch" role="group" aria-label="Section type">
+                  <button type="button" class="seg-btn is-active" data-type-choice="auto">Auto</button>
+                  <button type="button" class="seg-btn" data-type-choice="post">Post</button>
+                  <button type="button" class="seg-btn" data-type-choice="reel">Reel</button>
                 </div>
               </div>
             </div>
+
+            <div id="reel-form-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
+
+            <form id="reel-editor-form" class="compact-form" novalidate>
+              <input type="hidden" id="editing-reel-id" />
+
+              <!-- URL Mode -->
+              <div id="composer-url-pane" class="form-row-2">
+                <div class="form-group">
+                  <div class="label-split">
+                    <label for="reel-url-input" class="form-label">URL</label>
+                    <span id="detected-type-pill" class="mini-tag">Ready</span>
+                  </div>
+                  <input
+                    id="reel-url-input"
+                    type="url"
+                    class="form-control"
+                    placeholder="https://www.instagram.com/reel/... or /p/... or YouTube / Facebook"
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label for="reel-title-input" class="form-label">Title <span class="muted">(Optional)</span></label>
+                  <input
+                    id="reel-title-input"
+                    type="text"
+                    maxlength="120"
+                    class="form-control"
+                    placeholder="e.g. Modular Kitchen"
+                  />
+                </div>
+              </div>
+
+              <!-- Poster Upload Mode (8x10) -->
+              <div id="composer-poster-pane" class="poster-row" hidden>
+                <div id="update-poster-dropzone" class="drop-box drop-box--sm" tabindex="0">
+                  <input id="update-poster-file-input" type="file" accept="image/*" hidden />
+                  <div id="update-poster-empty" class="drop-empty">
+                    <span>Drop 8&times;10 poster or <u>browse</u></span>
+                  </div>
+                  <div id="update-poster-preview-wrap" class="drop-preview" hidden>
+                    <img id="update-poster-preview-img" src="" alt="Poster Preview" />
+                    <button type="button" id="clear-update-poster-btn" class="btn btn-outline btn-xs">Change</button>
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="poster-title-input" class="form-label">Title</label>
+                    <input id="poster-title-input" type="text" maxlength="120" class="form-control" placeholder="e.g. PVC Pooja Unit" />
+                  </div>
+                  <div class="form-group">
+                    <label for="poster-link-input" class="form-label">Click Link <span class="muted">(Optional)</span></label>
+                    <input id="poster-link-input" type="url" class="form-control" placeholder="https://www.instagram.com/gp_interiors_pondy/" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-actions-bar">
+                <label class="switch-label" for="reel-published-input">
+                  <input id="reel-published-input" type="checkbox" class="switch-checkbox" checked />
+                  <span class="switch-track"></span>
+                  <span id="published-label-text" class="switch-text">Published</span>
+                </label>
+
+                <div class="btn-row">
+                  <button type="button" id="preview-before-save-btn" class="btn btn-outline btn-sm">Preview</button>
+                  <button type="button" id="reset-form-btn" class="btn btn-outline btn-sm" hidden>Cancel</button>
+                  <button type="submit" id="save-reel-entry-btn" class="btn btn-primary btn-sm">Save &amp; Publish</button>
+                </div>
+              </div>
+
+              <div id="pre-save-preview-stage" class="preview-box" hidden></div>
+            </form>
           </div>
 
-          <!-- Account Security -->
+          <!-- Feed List Card -->
+          <div class="card">
+            <div class="list-head">
+              <div class="admin-filter-pills" id="admin-filter-tabs">
+                <button type="button" class="pill is-active" data-filter="all">All (<span id="stat-all-tab">0</span>)</button>
+                <button type="button" class="pill" data-filter="reel">Reels (<span id="stat-reels">0</span>)</button>
+                <button type="button" class="pill" data-filter="post">Posts (<span id="stat-posts">0</span>)</button>
+                <button type="button" class="pill" data-filter="hidden">Hidden (<span id="stat-hidden">0</span>)</button>
+              </div>
+
+              <input id="updates-search-input" type="search" class="form-control search-field" placeholder="Search..." aria-label="Search updates" />
+            </div>
+
+            <div id="admin-reels-empty" class="empty-state" hidden>No items found.</div>
+            <div id="admin-reels-list" class="items-list"></div>
+          </div>
+        </section>
+
+        <!-- ======================= VIEW 2: GALLERY ======================= -->
+        <section id="view-gallery" class="view-section" hidden>
+          <!-- Upload Card -->
           <div class="card">
             <div class="card-head">
-              <h2 class="card-title">Account Security</h2>
+              <h2 class="card-title">Upload Photos</h2>
+              <span id="gallery-storage-badge" class="mini-tag">Ready</span>
             </div>
 
-            <div class="compact-form">
-              <div class="form-group">
-                <label for="admin-cred-email-input" class="form-label">Admin Email</label>
-                <input id="admin-cred-email-input" type="email" class="form-control" value="gpinterior@admin.com" />
+            <div id="gallery-form-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
+
+            <form id="gallery-upload-form" class="compact-form" novalidate>
+              <div class="gallery-form-grid">
+                <div id="gallery-dropzone" class="drop-box" tabindex="0">
+                  <input id="gallery-file-input" type="file" accept="image/*" multiple hidden />
+                  <div class="drop-empty">
+                    <strong>Drop photos or <u>browse</u></strong>
+                    <span class="muted">JPG, PNG, WebP</span>
+                  </div>
+                </div>
+
+                <div class="gallery-inputs">
+                  <div class="form-group">
+                    <label for="gallery-category-input" class="form-label">Category</label>
+                    <select id="gallery-category-input" class="form-control">
+                      <option value="Modular Kitchen">Modular Kitchen</option>
+                      <option value="Wardrobe">Wardrobe &amp; Cupboards</option>
+                      <option value="TV Unit">TV Unit</option>
+                      <option value="Pooja Room">Pooja Room</option>
+                      <option value="Bedroom">Bedroom</option>
+                      <option value="False Ceiling">False Ceiling</option>
+                      <option value="Doors & Windows">Doors &amp; Windows</option>
+                      <option value="Interior Showcase" selected>Interior Showcase</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="gallery-title-input" class="form-label">Title <span class="muted">(Optional)</span></label>
+                    <input id="gallery-title-input" type="text" maxlength="120" class="form-control" placeholder="e.g. White Modular Kitchen" />
+                  </div>
+
+                  <div class="form-group">
+                    <label for="gallery-path-input" class="form-label">Image Path <span class="muted">(Optional)</span></label>
+                    <input id="gallery-path-input" type="text" class="form-control" placeholder="images/..." />
+                  </div>
+                </div>
               </div>
-              <div class="form-group">
-                <label for="new-passcode-input" class="form-label">New Password</label>
-                <input id="new-passcode-input" type="password" class="form-control" placeholder="Minimum 8 characters" />
+
+              <div id="gallery-staged-wrap" class="staged-strip" hidden>
+                <div class="staged-head">
+                  <span id="gallery-staged-summary" class="mini-tag mini-tag--ok"></span>
+                  <button type="button" id="clear-gallery-staged-btn" class="btn btn-outline btn-xs">Clear</button>
+                </div>
+                <div id="gallery-staged-grid" class="staged-grid"></div>
               </div>
-              <button type="button" id="generate-hash-btn" class="btn btn-outline btn-sm">Save New Password File</button>
+
+              <div class="form-actions-bar">
+                <label class="switch-label" for="gallery-published-input">
+                  <input id="gallery-published-input" type="checkbox" class="switch-checkbox" checked />
+                  <span class="switch-track"></span>
+                  <span id="gallery-pub-label" class="switch-text">Published</span>
+                </label>
+
+                <button type="submit" id="save-gallery-btn" class="btn btn-primary btn-sm">Upload Photos</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Gallery Grid Card -->
+          <div class="card">
+            <div class="list-head">
+              <h3 class="card-title">Photos (<span id="gallery-total-count">0</span>)</h3>
+              <div class="head-controls">
+                <select id="gallery-filter-category" class="form-control filter-dropdown" aria-label="Filter category">
+                  <option value="all">All Categories</option>
+                  <option value="Modular Kitchen">Modular Kitchen</option>
+                  <option value="Wardrobe">Wardrobe &amp; Cupboards</option>
+                  <option value="TV Unit">TV Unit</option>
+                  <option value="Pooja Room">Pooja Room</option>
+                  <option value="Bedroom">Bedroom</option>
+                  <option value="False Ceiling">False Ceiling</option>
+                  <option value="Doors & Windows">Doors &amp; Windows</option>
+                  <option value="Interior Showcase">Interior Showcase</option>
+                </select>
+                <input id="gallery-search-input" type="search" class="form-control search-field" placeholder="Search..." aria-label="Search gallery" />
+              </div>
+            </div>
+
+            <div id="admin-gallery-empty" class="empty-state" hidden>No gallery photos found.</div>
+            <div id="admin-gallery-grid" class="gallery-grid"></div>
+          </div>
+        </section>
+
+        <!-- ======================= VIEW 3: SETTINGS ======================= -->
+        <section id="view-settings" class="view-section" hidden>
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Save &amp; Export</h2>
+                <span id="folder-status-badge" class="mini-tag">Browser Sync</span>
+              </div>
+
+              <div class="settings-stack">
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-name">Project Folder Auto-Save</div>
+                    <div id="folder-status-text" class="muted small">Save files &amp; photos directly to disk (Chrome / Edge).</div>
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" id="connect-folder-btn" class="btn btn-primary btn-sm">Connect Folder</button>
+                    <button type="button" id="save-all-connected-btn" class="btn btn-outline btn-sm" hidden>Save All</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-name">Updates (<code>data/reels.json</code>)</div>
+                  <div class="btn-row">
+                    <button type="button" id="download-json-btn" class="btn btn-outline btn-xs">Download</button>
+                    <button type="button" id="copy-json-btn" class="btn btn-outline btn-xs">Copy</button>
+                    <button type="button" id="reset-source-btn" class="btn btn-danger-ghost btn-xs" hidden>Reset</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-name">Gallery (<code>data/gallery.json</code>)</div>
+                  <div class="btn-row">
+                    <button type="button" id="download-gallery-json-btn" class="btn btn-outline btn-xs">Download</button>
+                    <button type="button" id="copy-gallery-json-btn" class="btn btn-outline btn-xs">Copy</button>
+                    <button type="button" id="reset-gallery-source-btn" class="btn btn-danger-ghost btn-xs" hidden>Reset</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Account Security</h2>
+              </div>
+
+              <div class="compact-form">
+                <div class="form-group">
+                  <label for="admin-cred-email-input" class="form-label">Admin Email</label>
+                  <input id="admin-cred-email-input" type="email" class="form-control" value="gpinterior@admin.com" />
+                </div>
+                <div class="form-group">
+                  <label for="new-passcode-input" class="form-label">New Password</label>
+                  <input id="new-passcode-input" type="password" class="form-control" placeholder="Minimum 8 characters" />
+                </div>
+                <button type="button" id="generate-hash-btn" class="btn btn-outline btn-sm">Save Password File</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- Optional Raw JSON Accordion -->
-        <div class="card">
-          <details>
-            <summary class="details-summary">Raw JSON Editor</summary>
-            <div class="details-body">
-              <div class="seg-group" id="raw-target-switch">
-                <button type="button" class="seg-btn is-active" data-raw-target="reels">reels.json</button>
-                <button type="button" class="seg-btn" data-raw-target="gallery">gallery.json</button>
+          <div class="card">
+            <details>
+              <summary class="details-summary">Raw JSON Editor</summary>
+              <div class="details-body">
+                <div class="seg-group" id="raw-target-switch">
+                  <button type="button" class="seg-btn is-active" data-raw-target="reels">reels.json</button>
+                  <button type="button" class="seg-btn" data-raw-target="gallery">gallery.json</button>
+                </div>
+                <div id="raw-json-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
+                <textarea id="raw-json-textarea" class="raw-json-box" rows="10" aria-label="Raw JSON data"></textarea>
+                <div>
+                  <button type="button" id="apply-raw-json-btn" class="btn btn-primary btn-sm">Apply JSON</button>
+                </div>
               </div>
-              <div id="raw-json-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
-              <textarea id="raw-json-textarea" class="raw-json-box" rows="10" aria-label="Raw JSON data"></textarea>
-              <div>
-                <button type="button" id="apply-raw-json-btn" class="btn btn-primary btn-sm">Apply JSON</button>
-              </div>
-            </div>
-          </details>
-        </div>
-      </section>
-    </main>
+            </details>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
 
-  <!-- Delete Modal -->
+  <!-- Logout Confirmation Modal -->
+  <div id="logout-confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="logout-modal-title" hidden>
+    <div class="modal-card">
+      <h3 id="logout-modal-title" class="modal-title">Log Out</h3>
+      <p id="logout-modal-copy" class="modal-copy">Are you sure you want to log out of GP Admin?</p>
+      <div class="modal-actions">
+        <button type="button" id="cancel-logout-btn" class="btn btn-outline btn-sm">Cancel</button>
+        <button type="button" id="confirm-logout-btn" class="btn btn-danger btn-sm">Yes, Log Out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
   <div id="delete-confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
     <div class="modal-card">
       <h3 class="modal-title">Delete Item?</h3>
