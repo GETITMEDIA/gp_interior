@@ -4,5 +4,7 @@ Allow: /
 Disallow: /scratch/
 Disallow: /GP INTERIOR/
 Disallow: /default.php
+Disallow: /admin.html
+Disallow: /admin/
 
 Sitemap: https://gpinterior.in/sitemap.xml
