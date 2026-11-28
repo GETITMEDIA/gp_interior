@@ -348,8 +348,6 @@
   var topbarTitle = document.getElementById('topbar-title');
   var topbarSyncPill = document.getElementById('topbar-sync-pill');
   var topbarViewPageLink = document.getElementById('topbar-view-page-link');
-  var connectFolderBtn = document.getElementById('connect-folder-btn');
-  var topbarQuickSaveBtn = document.getElementById('topbar-quick-save-btn');
   var logoutBtn = document.getElementById('logout-btn');
 
   var addHeading = document.getElementById('add-heading');
@@ -654,93 +652,15 @@
   }
 
   function updatePersistenceUi() {
-    var anyDirty = state.reelsDirty || state.galleryDirty;
-    if (state.folderHandle) {
-      connectFolderBtn.textContent = 'Folder: ' + state.folderHandle.name;
-      galleryStorageBadge.textContent = 'Auto-Save';
-      galleryStorageBadge.className = 'mini-tag mini-tag--ok';
-      topbarSyncPill.textContent = anyDirty ? 'Saving...' : 'Saved';
-      topbarSyncPill.className = 'sync-badge';
-      topbarQuickSaveBtn.hidden = !anyDirty;
-      topbarQuickSaveBtn.textContent = 'Save Now';
-    } else {
-      connectFolderBtn.textContent = 'Folder Sync';
-      galleryStorageBadge.textContent = 'Live';
-      galleryStorageBadge.className = 'mini-tag mini-tag--ok';
-      topbarSyncPill.textContent = 'Live';
-      topbarSyncPill.className = 'sync-badge';
-      topbarQuickSaveBtn.hidden = true;
-    }
+    galleryStorageBadge.textContent = 'Live';
+    galleryStorageBadge.className = 'mini-tag mini-tag--ok';
+    topbarSyncPill.textContent = 'Live';
+    topbarSyncPill.className = 'sync-badge';
   }
 
-  async function ensureSubDir(rootDir, segments) {
-    var cur = rootDir;
-    for (var i = 0; i < segments.length; i++) cur = await cur.getDirectoryHandle(segments[i], { create: true });
-    return cur;
-  }
-
-  async function writeJsonToHandle(fh, data) {
-    var writable = await fh.createWritable();
-    await writable.write(JSON.stringify(data, null, 2) + '\n');
-    await writable.close();
-  }
-
-  async function saveImageAssetToFolder(subfolders, fileName, blob) {
-    if (!state.folderHandle || !blob) return '';
-    var dir = await ensureSubDir(state.folderHandle, subfolders);
-    var fh = await dir.getFileHandle(fileName, { create: true });
-    var writable = await fh.createWritable();
-    await writable.write(blob);
-    await writable.close();
-    return subfolders.join('/') + '/' + fileName;
-  }
-
-  async function writeReelsToDisk() {
-    if (!state.folderHandle) return false;
-    var dataDir = await ensureSubDir(state.folderHandle, ['data']);
-    var fh = await dataDir.getFileHandle('reels.json', { create: true });
-    await writeJsonToHandle(fh, state.items);
-    state.reelsBaseHash = simpleStringHash(JSON.stringify(state.items));
-    state.reelsDirty = false;
-    syncUpdatesBrowser();
-    updatePersistenceUi();
-    return true;
-  }
-
-  async function writeGalleryToDisk() {
-    if (!state.folderHandle) return false;
-    var dataDir = await ensureSubDir(state.folderHandle, ['data']);
-    var fh = await dataDir.getFileHandle('gallery.json', { create: true });
-    await writeJsonToHandle(fh, state.galleryItems);
-    state.galleryBaseHash = simpleStringHash(JSON.stringify(state.galleryItems));
-    state.galleryDirty = false;
-    syncGalleryBrowser();
-    updatePersistenceUi();
-    return true;
-  }
-
-  connectFolderBtn.addEventListener('click', async function () {
-    if (!window.showDirectoryPicker) { showToast('Use Chrome or Edge desktop for folder auto-save.', true); return; }
-    try {
-      var dir = await window.showDirectoryPicker({ mode: 'readwrite' });
-      if (!dir) return;
-      state.folderHandle = dir;
-      await writeReelsToDisk();
-      await writeGalleryToDisk();
-      showToast('Folder connected & saved.');
-    } catch (err) {
-      if (err && err.name !== 'AbortError') showToast(err.message || 'Folder error.', true);
-    }
-  });
-
-  topbarQuickSaveBtn.addEventListener('click', async function () {
-    if (!state.folderHandle) return;
-    try {
-      await writeReelsToDisk();
-      await writeGalleryToDisk();
-      showToast('Saved to connected folder.');
-    } catch (err) { showToast(err.message || 'Save failed.', true); }
-  });
+  async function writeReelsToDisk() { return false; }
+  async function writeGalleryToDisk() { return false; }
+  async function saveImageAssetToFolder() { return ''; }
 
   function syncCounts() {
     var reelsCount = state.items.filter(function (i) { return i.type === 'reel'; }).length;
@@ -763,6 +683,7 @@
   /* ---------------- Updates Composer & List ---------------- */
   function setSourceMode(mode) {
     state.sourceMode = mode === 'poster' ? 'poster' : 'url';
+    formAlert.hidden = true;
     sourceSwitch.querySelectorAll('.seg-btn').forEach(function (b) {
       b.classList.toggle('is-active', b.getAttribute('data-source') === state.sourceMode);
     });

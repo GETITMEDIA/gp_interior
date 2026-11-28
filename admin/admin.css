@@ -479,7 +479,7 @@ code {
 
 @media (max-width: 640px) {
   .top-bar { padding: 8px 14px; gap: 8px; flex-wrap: wrap; }
-  .sync-badge, #connect-folder-btn { display: none; }
+  .sync-badge { display: none; }
   .app-main { padding: 14px 12px 44px; }
   .card { padding: 14px; }
   .item-row { grid-template-columns: 48px minmax(0, 1fr); }
