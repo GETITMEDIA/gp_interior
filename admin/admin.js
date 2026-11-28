@@ -2,6 +2,7 @@
   'use strict';
 
   var ROOT_PREFIX = (document.body && document.body.getAttribute('data-admin-root')) || '';
+  var PUBLIC_ORIGIN = 'https://gpinterior.in';
   var SESSION_AUTH_KEY = 'gp_reels_admin_authenticated_v1';
   var REELS_SYNC_KEY = 'gp_ig_feed_sync_v2';
   var REELS_CACHE_KEY = 'gp_ig_json_cache_v2';
@@ -20,7 +21,6 @@
     currentView: 'updates',
     sourceMode: 'url',
     typeChoice: 'auto',
-    rawTarget: 'reels',
     items: [],
     galleryItems: [],
     reelsBaseHash: null,
@@ -37,6 +37,7 @@
     stagedGalleryFiles: [],
     pendingDelete: null,
     dragSource: null,
+    currentShareData: null,
     failedAttempts: 0,
     lockUntil: 0
   };
@@ -98,6 +99,12 @@
     if (!clean) return '';
     if (clean.startsWith('data:') || clean.startsWith('http://') || clean.startsWith('https://')) return clean;
     return ROOT_PREFIX + clean.replace(/^\/+/, '');
+  }
+
+  function resolvePublicOrigin() {
+    var host = (window.location && window.location.hostname) || '';
+    if (!host || host === 'localhost' || host === '127.0.0.1') return PUBLIC_ORIGIN;
+    return window.location.origin;
   }
 
   function todayIsoDate() {
@@ -251,12 +258,12 @@
   }
 
   function validateAndNormalizeReelsArray(arr) {
-    if (!Array.isArray(arr)) throw new Error('JSON must be an array.');
+    if (!Array.isArray(arr)) return [];
     var normalized = [];
     var seen = new Set();
 
     arr.forEach(function (entry, idx) {
-      if (!entry || typeof entry !== 'object') throw new Error('Item #' + (idx + 1) + ' invalid.');
+      if (!entry || typeof entry !== 'object') return;
       var imgPath = isSafeImagePathOrData(entry.image);
       var id = sanitizePlainText(entry.id, 'ig-' + String(idx + 1).padStart(3, '0'));
       if (seen.has(id)) id = id + '-' + (idx + 1);
@@ -282,7 +289,7 @@
 
       var explicitType = (entry.type === 'post' || entry.type === 'reel') ? entry.type : null;
       var parsedUrl = parseSocialUrl(entry.url, explicitType);
-      if (!parsedUrl.ok) throw new Error('Item #' + (idx + 1) + ': ' + parsedUrl.error);
+      if (!parsedUrl.ok) return;
 
       normalized.push({
         id: id,
@@ -300,14 +307,14 @@
   }
 
   function validateAndNormalizeGalleryArray(arr) {
-    if (!Array.isArray(arr)) throw new Error('JSON must be an array.');
+    if (!Array.isArray(arr)) return [];
     var normalized = [];
     var seen = new Set();
 
     arr.forEach(function (entry, idx) {
-      if (!entry || typeof entry !== 'object') throw new Error('Photo #' + (idx + 1) + ' invalid.');
+      if (!entry || typeof entry !== 'object') return;
       var imgPath = isSafeImagePathOrData(entry.image);
-      if (!imgPath) throw new Error('Photo #' + (idx + 1) + ' missing image.');
+      if (!imgPath) return;
 
       var id = sanitizePlainText(entry.id, 'gal-' + String(idx + 1).padStart(3, '0'));
       if (seen.has(id)) id = id + '-' + (idx + 1);
@@ -348,6 +355,7 @@
   var navSyncDot = document.getElementById('nav-sync-dot');
   var topbarTitle = document.getElementById('topbar-title');
   var topbarSyncPill = document.getElementById('topbar-sync-pill');
+  var topbarShareSiteBtn = document.getElementById('topbar-share-site-btn');
   var topbarQuickSaveBtn = document.getElementById('topbar-quick-save-btn');
   var logoutBtn = document.getElementById('logout-btn');
 
@@ -407,24 +415,24 @@
   var adminGalleryGrid = document.getElementById('admin-gallery-grid');
   var adminGalleryEmpty = document.getElementById('admin-gallery-empty');
 
-  var folderStatusBadge = document.getElementById('folder-status-badge');
   var folderStatusText = document.getElementById('folder-status-text');
   var connectFolderBtn = document.getElementById('connect-folder-btn');
   var saveAllConnectedBtn = document.getElementById('save-all-connected-btn');
-  var downloadJsonBtn = document.getElementById('download-json-btn');
-  var copyJsonBtn = document.getElementById('copy-json-btn');
-  var resetSourceBtn = document.getElementById('reset-source-btn');
-  var downloadGalleryJsonBtn = document.getElementById('download-gallery-json-btn');
-  var copyGalleryJsonBtn = document.getElementById('copy-gallery-json-btn');
-  var resetGallerySourceBtn = document.getElementById('reset-gallery-source-btn');
-
   var adminCredEmailInput = document.getElementById('admin-cred-email-input');
   var newPasscodeInput = document.getElementById('new-passcode-input');
   var genHashBtn = document.getElementById('generate-hash-btn');
-  var rawTargetSwitch = document.getElementById('raw-target-switch');
-  var rawTextarea = document.getElementById('raw-json-textarea');
-  var applyRawBtn = document.getElementById('apply-raw-json-btn');
-  var rawAlert = document.getElementById('raw-json-alert');
+
+  var shareModal = document.getElementById('share-social-modal');
+  var shareModalCaption = document.getElementById('share-modal-caption');
+  var shareModalUrlInput = document.getElementById('share-modal-url-input');
+  var shareCopyBtn = document.getElementById('share-copy-btn');
+  var shareWaLink = document.getElementById('share-wa-link');
+  var shareFbLink = document.getElementById('share-fb-link');
+  var shareXLink = document.getElementById('share-x-link');
+  var shareLiLink = document.getElementById('share-li-link');
+  var shareNativeBtn = document.getElementById('share-native-btn');
+  var closeShareModalBtn = document.getElementById('close-share-modal-btn');
+  var doneShareBtn = document.getElementById('done-share-btn');
 
   var logoutModal = document.getElementById('logout-confirm-modal');
   var logoutModalCopy = document.getElementById('logout-modal-copy');
@@ -455,6 +463,72 @@
     toastEl.hidden = false;
     toastTimer = setTimeout(function () { toastEl.hidden = true; }, 3000);
   }
+
+  /* ---------------- Social Media Share Modal ---------------- */
+  function openShareModal(title, url) {
+    var cleanTitle = sanitizePlainText(title, 'GP Interior Pondicherry');
+    var targetUrl = sanitizePlainText(url, resolvePublicOrigin() + '/update.html');
+    state.currentShareData = { title: cleanTitle, url: targetUrl };
+
+    shareModalCaption.textContent = cleanTitle;
+    shareModalUrlInput.value = targetUrl;
+
+    var encodedUrl = encodeURIComponent(targetUrl);
+    var encodedText = encodeURIComponent(cleanTitle + ' - GP Interior Pondy');
+    var encodedFull = encodeURIComponent(cleanTitle + ' - ' + targetUrl);
+
+    shareWaLink.href = 'https://wa.me/?text=' + encodedFull;
+    shareFbLink.href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodedUrl;
+    shareXLink.href = 'https://twitter.com/intent/tweet?text=' + encodedText + '&url=' + encodedUrl;
+    shareLiLink.href = 'https://www.linkedin.com/sharing/share-offsite/?url=' + encodedUrl;
+
+    shareNativeBtn.hidden = !(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+    shareModal.hidden = false;
+  }
+
+  function closeShareModal() {
+    shareModal.hidden = true;
+  }
+
+  closeShareModalBtn.addEventListener('click', closeShareModal);
+  doneShareBtn.addEventListener('click', closeShareModal);
+
+  shareCopyBtn.addEventListener('click', async function () {
+    var val = shareModalUrlInput.value;
+    try {
+      await navigator.clipboard.writeText(val);
+      showToast('Link copied for sharing!');
+    } catch (e) {
+      shareModalUrlInput.select();
+      showToast('Link selected — copy & paste on social media.');
+    }
+  });
+
+  shareNativeBtn.addEventListener('click', async function () {
+    if (!state.currentShareData || !navigator.share) return;
+    try {
+      await navigator.share({ title: state.currentShareData.title, text: state.currentShareData.title + ' - GP Interior Pondy', url: state.currentShareData.url });
+    } catch (e) {}
+  });
+
+  topbarShareSiteBtn.addEventListener('click', function () {
+    if (state.currentView === 'gallery') {
+      openShareModal('GP Interior Design Gallery', resolvePublicOrigin() + '/gallery.html');
+    } else {
+      openShareModal('GP Interior Latest Reels & Posts', resolvePublicOrigin() + '/update.html');
+    }
+  });
+
+  document.querySelectorAll('[data-share-preset]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var kind = btn.getAttribute('data-share-preset');
+      if (kind === 'gallery') {
+        openShareModal('GP Interior Design Gallery', resolvePublicOrigin() + '/gallery.html');
+      } else {
+        openShareModal('GP Interior Latest Reels & Posts', resolvePublicOrigin() + '/update.html');
+      }
+    });
+  });
 
   /* ---------------- Auth & Logout Popup ---------------- */
   togglePassBtn.addEventListener('click', function () {
@@ -533,18 +607,14 @@
 
   logoutBtn.addEventListener('click', function () {
     closeMobileSidebar();
-    var hasUnsaved = state.reelsDirty || state.galleryDirty;
-    logoutModalCopy.textContent = hasUnsaved && !state.folderHandle
-      ? 'You have unsaved changes in browser preview. Download JSON in Settings first or log out anyway?'
-      : 'Are you sure you want to log out of GP Admin?';
+    logoutModalCopy.textContent = 'Are you sure you want to log out of GP Admin?';
     logoutModal.hidden = false;
   });
 
   cancelLogoutBtn.addEventListener('click', function () { logoutModal.hidden = true; });
   confirmLogoutBtn.addEventListener('click', performLogout);
 
-  // Close any open modal with backdrop click or Escape
-  [logoutModal, deleteModal, galleryEditModal].forEach(function (modal) {
+  [shareModal, logoutModal, deleteModal, galleryEditModal].forEach(function (modal) {
     modal.addEventListener('click', function (e) {
       if (e.target === modal) modal.hidden = true;
     });
@@ -552,6 +622,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    shareModal.hidden = true;
     logoutModal.hidden = true;
     deleteModal.hidden = true;
     galleryEditModal.hidden = true;
@@ -594,7 +665,7 @@
   sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
   sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-  /* ---------------- Sync & Persistence ---------------- */
+  /* ---------------- Sync & Disk Folder Save ---------------- */
   function syncUpdatesBrowser() {
     try {
       sessionStorage.setItem(REELS_CACHE_KEY, JSON.stringify(state.items));
@@ -609,38 +680,28 @@
       localStorage.setItem(GALLERY_SYNC_KEY, JSON.stringify({ baseHash: state.galleryBaseHash, items: state.galleryItems, ts: Date.now() }));
       if (galleryChannel) galleryChannel.postMessage({ items: state.galleryItems, ts: Date.now() });
     } catch (err) {
-      if (err && err.name === 'QuotaExceededError') showToast('Browser storage full — download gallery.json or connect folder.', true);
+      if (err && err.name === 'QuotaExceededError') showToast('Storage limit reached.', true);
     }
   }
 
   function updatePersistenceUi() {
     var anyDirty = state.reelsDirty || state.galleryDirty;
     navSyncDot.hidden = !anyDirty;
-    resetSourceBtn.hidden = !state.reelsDirty;
-    resetGallerySourceBtn.hidden = !state.galleryDirty;
     saveAllConnectedBtn.hidden = !state.folderHandle;
 
     if (state.folderHandle) {
-      folderStatusBadge.textContent = 'Connected: ' + state.folderHandle.name;
-      folderStatusBadge.className = 'mini-tag mini-tag--ok';
       folderStatusText.textContent = 'Connected to "' + state.folderHandle.name + '". Auto-saving enabled.';
-      galleryStorageBadge.textContent = 'Folder Auto-Save';
+      galleryStorageBadge.textContent = 'Auto-Save';
       galleryStorageBadge.className = 'mini-tag mini-tag--ok';
+      topbarSyncPill.textContent = anyDirty ? 'Saving...' : 'Saved';
+      topbarSyncPill.className = 'sync-badge';
+      topbarQuickSaveBtn.hidden = !anyDirty;
+      topbarQuickSaveBtn.textContent = 'Save Now';
     } else {
-      folderStatusBadge.textContent = 'Browser Sync';
-      folderStatusBadge.className = 'mini-tag';
-      folderStatusText.textContent = 'Save files & photos directly to disk (Chrome / Edge).';
-      galleryStorageBadge.textContent = 'Ready';
-      galleryStorageBadge.className = 'mini-tag';
-    }
-
-    if (anyDirty) {
-      topbarSyncPill.textContent = state.folderHandle ? 'Save Needed' : 'Unsaved';
-      topbarSyncPill.className = 'sync-badge is-dirty';
-      topbarQuickSaveBtn.hidden = false;
-      topbarQuickSaveBtn.textContent = state.folderHandle ? 'Save Disk' : 'Export';
-    } else {
-      topbarSyncPill.textContent = 'Synced';
+      folderStatusText.textContent = 'Optional auto-save on desktop Chrome / Edge.';
+      galleryStorageBadge.textContent = 'Live';
+      galleryStorageBadge.className = 'mini-tag mini-tag--ok';
+      topbarSyncPill.textContent = 'Live';
       topbarSyncPill.className = 'sync-badge';
       topbarQuickSaveBtn.hidden = true;
     }
@@ -693,7 +754,7 @@
   }
 
   connectFolderBtn.addEventListener('click', async function () {
-    if (!window.showDirectoryPicker) { showToast('Use Chrome/Edge desktop or Download buttons.', true); return; }
+    if (!window.showDirectoryPicker) { showToast('Use Chrome or Edge desktop for folder auto-save.', true); return; }
     try {
       var dir = await window.showDirectoryPicker({ mode: 'readwrite' });
       if (!dir) return;
@@ -707,34 +768,18 @@
   });
 
   async function handleSaveAllClick() {
-    if (!state.folderHandle) { switchView('settings'); return; }
+    if (!state.folderHandle) return;
     try {
       await writeReelsToDisk();
       await writeGalleryToDisk();
-      showToast('Saved JSON files to disk.');
+      showToast('Saved to connected folder.');
     } catch (err) { showToast(err.message || 'Save failed.', true); }
   }
 
   topbarQuickSaveBtn.addEventListener('click', handleSaveAllClick);
   saveAllConnectedBtn.addEventListener('click', handleSaveAllClick);
 
-  function downloadJsonFile(filename, data) {
-    var blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-  }
-
-  downloadJsonBtn.addEventListener('click', function () { downloadJsonFile('reels.json', state.items); showToast('Downloaded reels.json'); });
-  downloadGalleryJsonBtn.addEventListener('click', function () { downloadJsonFile('gallery.json', state.galleryItems); showToast('Downloaded gallery.json'); });
-  copyJsonBtn.addEventListener('click', async function () { try { await navigator.clipboard.writeText(JSON.stringify(state.items, null, 2)); showToast('Copied'); } catch (e) {} });
-  copyGalleryJsonBtn.addEventListener('click', async function () { try { await navigator.clipboard.writeText(JSON.stringify(state.galleryItems, null, 2)); showToast('Copied'); } catch (e) {} });
-  resetSourceBtn.addEventListener('click', function () { localStorage.removeItem(REELS_SYNC_KEY); initReelsData(); showToast('Reset.'); });
-  resetGallerySourceBtn.addEventListener('click', function () { localStorage.removeItem(GALLERY_SYNC_KEY); initGalleryData(); showToast('Reset.'); });
-
-  function syncCountsAndRaw() {
+  function syncCounts() {
     var reelsCount = state.items.filter(function (i) { return i.type === 'reel'; }).length;
     var postsCount = state.items.filter(function (i) { return i.type === 'post'; }).length;
     var hiddenCount = state.items.filter(function (i) { return !i.published; }).length;
@@ -746,13 +791,11 @@
     statPosts.textContent = String(postsCount);
     statHidden.textContent = String(hiddenCount);
     galleryTotalCount.textContent = String(state.galleryItems.length);
-
-    rawTextarea.value = JSON.stringify(state.rawTarget === 'gallery' ? state.galleryItems : state.items, null, 2);
     updatePersistenceUi();
   }
 
-  function syncUpdatesAll() { renderUpdatesList(); syncCountsAndRaw(); syncUpdatesBrowser(); }
-  function syncGalleryAll() { renderGalleryGrid(); syncCountsAndRaw(); syncGalleryBrowser(); }
+  function syncUpdatesAll() { renderUpdatesList(); syncCounts(); syncUpdatesBrowser(); }
+  function syncGalleryAll() { renderGalleryGrid(); syncCounts(); syncGalleryBrowser(); }
 
   /* ---------------- Updates Composer & List ---------------- */
   function setSourceMode(mode) {
@@ -801,10 +844,7 @@
   }
 
   urlInput.addEventListener('input', updateUrlPill);
-
-  publishedInput.addEventListener('change', function () {
-    publishedLabelText.textContent = publishedInput.checked ? 'Published' : 'Hidden';
-  });
+  publishedInput.addEventListener('change', function () { publishedLabelText.textContent = publishedInput.checked ? 'Published' : 'Hidden'; });
 
   function clearStagedPoster() {
     state.stagedUpdatePoster = null;
@@ -833,16 +873,10 @@
     }
   }
 
-  updatePosterDropzone.addEventListener('click', function (e) {
-    if (!e.target.closest('#clear-update-poster-btn')) updatePosterFileInput.click();
-  });
+  updatePosterDropzone.addEventListener('click', function (e) { if (!e.target.closest('#clear-update-poster-btn')) updatePosterFileInput.click(); });
   updatePosterDropzone.addEventListener('dragover', function (e) { e.preventDefault(); updatePosterDropzone.classList.add('is-dragover'); });
   updatePosterDropzone.addEventListener('dragleave', function () { updatePosterDropzone.classList.remove('is-dragover'); });
-  updatePosterDropzone.addEventListener('drop', function (e) {
-    e.preventDefault();
-    updatePosterDropzone.classList.remove('is-dragover');
-    handleUpdatePosterFiles(e.dataTransfer.files);
-  });
+  updatePosterDropzone.addEventListener('drop', function (e) { e.preventDefault(); updatePosterDropzone.classList.remove('is-dragover'); handleUpdatePosterFiles(e.dataTransfer.files); });
   updatePosterFileInput.addEventListener('change', function () {
     var picked = Array.from(updatePosterFileInput.files || []);
     updatePosterFileInput.value = '';
@@ -1165,10 +1199,17 @@
 
       var link = document.createElement('a');
       link.className = 'row-url'; link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.textContent = item.image && !item.image.startsWith('data:') ? item.image : item.url;
+      link.textContent = item.image && !item.image.startsWith('data:') ? item.url : item.url;
       bodyCol.appendChild(link);
 
       var btns = document.createElement('div'); btns.className = 'btn-row';
+      var shareBtn = document.createElement('button'); shareBtn.type = 'button'; shareBtn.className = 'btn btn-outline btn-xs';
+      shareBtn.textContent = 'Share';
+      shareBtn.addEventListener('click', function () {
+        var targetShareUrl = item.image ? (resolvePublicOrigin() + '/update.html') : item.url;
+        openShareModal(item.title || 'GP Interior Update', targetShareUrl);
+      });
+
       var pubBtn = document.createElement('button'); pubBtn.type = 'button'; pubBtn.className = 'btn btn-outline btn-xs';
       pubBtn.textContent = item.published ? 'Hide' : 'Publish';
       pubBtn.addEventListener('click', function () {
@@ -1210,7 +1251,7 @@
         deleteModal.hidden = false;
       });
 
-      btns.appendChild(pubBtn); btns.appendChild(editBtn); btns.appendChild(delBtn);
+      btns.appendChild(shareBtn); btns.appendChild(pubBtn); btns.appendChild(editBtn); btns.appendChild(delBtn);
       row.appendChild(orderCol); row.appendChild(thumbCol); row.appendChild(bodyCol); row.appendChild(btns);
       listEl.appendChild(row);
     });
@@ -1424,6 +1465,10 @@
       moveGrp.appendChild(pBtn); moveGrp.appendChild(nBtn);
 
       var actGrp = document.createElement('div'); actGrp.className = 'btn-row';
+      var shr = document.createElement('button'); shr.type = 'button'; shr.className = 'btn btn-outline btn-xs'; shr.textContent = 'Share';
+      shr.addEventListener('click', function () {
+        openShareModal((item.title || 'GP Interior Work') + ' (' + (item.category || 'Gallery') + ')', resolvePublicOrigin() + '/gallery.html');
+      });
       var vis = document.createElement('button'); vis.type = 'button'; vis.className = 'btn btn-outline btn-xs';
       vis.textContent = item.published ? 'Hide' : 'Show';
       vis.addEventListener('click', function () { item.published = !item.published; commitGalleryMutation(item.published ? 'Published' : 'Hidden'); });
@@ -1435,7 +1480,7 @@
         deleteCopy.textContent = 'Delete gallery photo #' + (globalIndex + 1) + '?';
         deleteModal.hidden = false;
       });
-      actGrp.appendChild(vis); actGrp.appendChild(edt); actGrp.appendChild(del);
+      actGrp.appendChild(shr); actGrp.appendChild(vis); actGrp.appendChild(edt); actGrp.appendChild(del);
 
       foot.appendChild(moveGrp); foot.appendChild(actGrp);
       card.appendChild(media); card.appendChild(info); card.appendChild(foot);
@@ -1472,33 +1517,7 @@
     }
   });
 
-  /* ---------------- Settings, Raw JSON, Init ---------------- */
-  rawTargetSwitch.addEventListener('click', function (e) {
-    var btn = e.target.closest('.seg-btn');
-    if (!btn) return;
-    state.rawTarget = btn.getAttribute('data-raw-target') === 'gallery' ? 'gallery' : 'reels';
-    rawTargetSwitch.querySelectorAll('.seg-btn').forEach(function (el) { el.classList.toggle('is-active', el === btn); });
-    rawAlert.hidden = true;
-    rawTextarea.value = JSON.stringify(state.rawTarget === 'gallery' ? state.galleryItems : state.items, null, 2);
-  });
-
-  applyRawBtn.addEventListener('click', function () {
-    rawAlert.hidden = true;
-    try {
-      var parsed = JSON.parse(rawTextarea.value);
-      if (state.rawTarget === 'gallery') {
-        state.galleryItems = validateAndNormalizeGalleryArray(parsed);
-        commitGalleryMutation('Applied');
-      } else {
-        state.items = validateAndNormalizeReelsArray(parsed);
-        commitUpdatesMutation('Applied');
-      }
-    } catch (err) {
-      rawAlert.textContent = err.message || 'Invalid JSON.';
-      rawAlert.hidden = false;
-    }
-  });
-
+  /* ---------------- Security & Init ---------------- */
   genHashBtn.addEventListener('click', async function () {
     var credEmail = (adminCredEmailInput.value || 'gpinterior@admin.com').trim();
     var rawPass = newPasscodeInput.value;
@@ -1515,13 +1534,18 @@
         var fh = await dir.getFileHandle('admin-access.json', { create: true });
         await writeJsonToHandle(fh, payload);
         newPasscodeInput.value = '';
-        showToast('Saved admin/admin-access.json');
+        showToast('Password updated.');
         return;
       } catch (e) {}
     }
-    downloadJsonFile('admin-access.json', payload);
+    var blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = 'admin-access.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
     newPasscodeInput.value = '';
-    showToast('Downloaded admin-access.json');
+    showToast('New access file downloaded.');
   });
 
   async function initReelsData() {

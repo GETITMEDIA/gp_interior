@@ -67,7 +67,6 @@
     <aside id="admin-sidebar" class="admin-sidebar" aria-label="Sidebar Navigation">
       <div class="sidebar-brand">
         <img src="images/GP LOGO update.png" alt="GP Interior" class="sidebar-logo" />
-        <span class="sidebar-brand-title">GP Admin</span>
         <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Close sidebar">&times;</button>
       </div>
 
@@ -87,7 +86,7 @@
         <button type="button" class="nav-link" data-view="settings" role="tab" aria-selected="false">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85.99 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings</span>
-          <span id="nav-sync-dot" class="sync-dot" hidden title="Unsaved changes"></span>
+          <span id="nav-sync-dot" class="sync-dot" hidden title="Pending folder sync"></span>
         </button>
       </nav>
 
@@ -121,8 +120,9 @@
         </div>
 
         <div class="top-bar-right">
-          <span id="topbar-sync-pill" class="sync-badge">Synced</span>
-          <button type="button" id="topbar-quick-save-btn" class="btn btn-primary btn-sm" hidden>Export</button>
+          <span id="topbar-sync-pill" class="sync-badge">Live</span>
+          <button type="button" id="topbar-share-site-btn" class="btn btn-outline btn-sm">Share Page</button>
+          <button type="button" id="topbar-quick-save-btn" class="btn btn-primary btn-sm" hidden>Save</button>
         </div>
       </header>
 
@@ -332,47 +332,51 @@
           </div>
         </section>
 
-        <!-- ======================= VIEW 3: SETTINGS ======================= -->
+        <!-- ======================= VIEW 3: SETTINGS & SOCIAL SHARE ======================= -->
         <section id="view-settings" class="view-section" hidden>
           <div class="settings-grid">
+            <!-- Share on Social Media Card (Replaces raw JSON clutter for client!) -->
             <div class="card">
               <div class="card-head">
-                <h2 class="card-title">Save &amp; Export</h2>
-                <span id="folder-status-badge" class="mini-tag">Browser Sync</span>
+                <h2 class="card-title">Share on Social Media</h2>
+                <span class="mini-tag mini-tag--ok">Quick Share</span>
               </div>
 
               <div class="settings-stack">
                 <div class="setting-row">
                   <div>
-                    <div class="setting-name">Project Folder Auto-Save</div>
-                    <div id="folder-status-text" class="muted small">Save files &amp; photos directly to disk (Chrome / Edge).</div>
+                    <div class="setting-name">Latest Updates Page</div>
+                    <div class="muted small">Share Reels &amp; Posters with customers</div>
                   </div>
                   <div class="btn-row">
-                    <button type="button" id="connect-folder-btn" class="btn btn-primary btn-sm">Connect Folder</button>
-                    <button type="button" id="save-all-connected-btn" class="btn btn-outline btn-sm" hidden>Save All</button>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-name">Updates (<code>data/reels.json</code>)</div>
-                  <div class="btn-row">
-                    <button type="button" id="download-json-btn" class="btn btn-outline btn-xs">Download</button>
-                    <button type="button" id="copy-json-btn" class="btn btn-outline btn-xs">Copy</button>
-                    <button type="button" id="reset-source-btn" class="btn btn-danger-ghost btn-xs" hidden>Reset</button>
+                    <button type="button" class="btn btn-outline btn-xs" data-share-preset="updates">Share</button>
                   </div>
                 </div>
 
                 <div class="setting-row">
-                  <div class="setting-name">Gallery (<code>data/gallery.json</code>)</div>
+                  <div>
+                    <div class="setting-name">Design Gallery Page</div>
+                    <div class="muted small">Share completed interior photos</div>
+                  </div>
                   <div class="btn-row">
-                    <button type="button" id="download-gallery-json-btn" class="btn btn-outline btn-xs">Download</button>
-                    <button type="button" id="copy-gallery-json-btn" class="btn btn-outline btn-xs">Copy</button>
-                    <button type="button" id="reset-gallery-source-btn" class="btn btn-danger-ghost btn-xs" hidden>Reset</button>
+                    <button type="button" class="btn btn-outline btn-xs" data-share-preset="gallery">Share</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-name">Save Directly to Folder</div>
+                    <div id="folder-status-text" class="muted small">Optional auto-save on desktop Chrome / Edge.</div>
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" id="connect-folder-btn" class="btn btn-primary btn-xs">Connect Folder</button>
+                    <button type="button" id="save-all-connected-btn" class="btn btn-outline btn-xs" hidden>Save</button>
                   </div>
                 </div>
               </div>
             </div>
 
+            <!-- Account Security -->
             <div class="card">
               <div class="card-head">
                 <h2 class="card-title">Account Security</h2>
@@ -387,29 +391,40 @@
                   <label for="new-passcode-input" class="form-label">New Password</label>
                   <input id="new-passcode-input" type="password" class="form-control" placeholder="Minimum 8 characters" />
                 </div>
-                <button type="button" id="generate-hash-btn" class="btn btn-outline btn-sm">Save Password File</button>
+                <button type="button" id="generate-hash-btn" class="btn btn-outline btn-sm">Update Password</button>
               </div>
             </div>
           </div>
-
-          <div class="card">
-            <details>
-              <summary class="details-summary">Raw JSON Editor</summary>
-              <div class="details-body">
-                <div class="seg-group" id="raw-target-switch">
-                  <button type="button" class="seg-btn is-active" data-raw-target="reels">reels.json</button>
-                  <button type="button" class="seg-btn" data-raw-target="gallery">gallery.json</button>
-                </div>
-                <div id="raw-json-alert" class="admin-alert admin-alert--error" role="alert" hidden></div>
-                <textarea id="raw-json-textarea" class="raw-json-box" rows="10" aria-label="Raw JSON data"></textarea>
-                <div>
-                  <button type="button" id="apply-raw-json-btn" class="btn btn-primary btn-sm">Apply JSON</button>
-                </div>
-              </div>
-            </details>
-          </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- Share on Social Media Modal -->
+  <div id="share-social-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="share-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-head-row">
+        <h3 id="share-modal-title" class="modal-title">Share to Social Media</h3>
+        <button type="button" id="close-share-modal-btn" class="modal-close-x" aria-label="Close">&times;</button>
+      </div>
+      <p id="share-modal-caption" class="modal-copy"></p>
+
+      <div class="share-url-row">
+        <input id="share-modal-url-input" type="text" class="form-control" readonly aria-label="Share URL" />
+        <button type="button" id="share-copy-btn" class="btn btn-primary btn-sm">Copy</button>
+      </div>
+
+      <div class="share-channels-grid">
+        <a id="share-wa-link" href="#" target="_blank" rel="noopener noreferrer" class="share-channel share-channel--wa">WhatsApp</a>
+        <a id="share-fb-link" href="#" target="_blank" rel="noopener noreferrer" class="share-channel share-channel--fb">Facebook</a>
+        <a id="share-x-link" href="#" target="_blank" rel="noopener noreferrer" class="share-channel share-channel--x">X / Twitter</a>
+        <a id="share-li-link" href="#" target="_blank" rel="noopener noreferrer" class="share-channel share-channel--li">LinkedIn</a>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="share-native-btn" class="btn btn-outline btn-sm" hidden>More Apps...</button>
+        <button type="button" id="done-share-btn" class="btn btn-outline btn-sm">Close</button>
+      </div>
     </div>
   </div>
 
