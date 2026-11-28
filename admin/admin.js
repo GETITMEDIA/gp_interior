@@ -7,6 +7,7 @@
   var REELS_CACHE_KEY = 'gp_ig_json_cache_v2';
   var GALLERY_SYNC_KEY = 'gp_gallery_sync_v1';
   var GALLERY_CACHE_KEY = 'gp_gallery_cache_v1';
+  var GITHUB_CFG_KEY = 'gp_github_sync_cfg_v1';
 
   var REELS_JSON_SRC = ROOT_PREFIX + 'data/reels.json';
   var GALLERY_JSON_SRC = ROOT_PREFIX + 'data/gallery.json';
@@ -26,7 +27,8 @@
     galleryBaseHash: null,
     reelsDirty: false,
     galleryDirty: false,
-    folderHandle: null,
+    githubConfig: null,
+    githubSyncing: false,
     adminFilter: 'all',
     updatesSearch: '',
     galleryCategoryFilter: 'all',
@@ -347,6 +349,7 @@
   var navCountGallery = document.getElementById('nav-count-gallery');
   var topbarTitle = document.getElementById('topbar-title');
   var topbarSyncPill = document.getElementById('topbar-sync-pill');
+  var githubConnectBtn = document.getElementById('github-connect-btn');
   var topbarViewPageLink = document.getElementById('topbar-view-page-link');
   var logoutBtn = document.getElementById('logout-btn');
 
@@ -436,6 +439,17 @@
   var modalGalleryCategory = document.getElementById('modal-gallery-category');
   var modalGalleryPublished = document.getElementById('modal-gallery-published');
   var cancelGalleryEditBtn = document.getElementById('cancel-gallery-edit-btn');
+
+  var githubSyncModal = document.getElementById('github-sync-modal');
+  var closeGhModalBtn = document.getElementById('close-gh-modal-btn');
+  var ghModalAlert = document.getElementById('gh-modal-alert');
+  var githubSyncForm = document.getElementById('github-sync-form');
+  var ghRepoInput = document.getElementById('gh-repo-input');
+  var ghBranchInput = document.getElementById('gh-branch-input');
+  var ghTokenInput = document.getElementById('gh-token-input');
+  var ghDisconnectBtn = document.getElementById('gh-disconnect-btn');
+  var cancelGhBtn = document.getElementById('cancel-gh-btn');
+  var saveGhBtn = document.getElementById('save-gh-btn');
 
   var toastEl = document.getElementById('admin-toast');
   var toastTimer = null;
@@ -576,7 +590,8 @@
   cancelLogoutBtn.addEventListener('click', function () { logoutModal.hidden = true; });
   confirmLogoutBtn.addEventListener('click', performLogout);
 
-  [shareModal, logoutModal, deleteModal, galleryEditModal].forEach(function (modal) {
+  [shareModal, logoutModal, deleteModal, galleryEditModal, githubSyncModal].forEach(function (modal) {
+    if (!modal) return;
     modal.addEventListener('click', function (e) {
       if (e.target === modal) modal.hidden = true;
     });
@@ -588,6 +603,7 @@
     logoutModal.hidden = true;
     deleteModal.hidden = true;
     galleryEditModal.hidden = true;
+    if (githubSyncModal) githubSyncModal.hidden = true;
     closeMobileSidebar();
   });
 
@@ -632,8 +648,127 @@
   sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
   sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-  /* ---------------- Sync & Disk Folder Save ---------------- */
+  /* ---------------- Sync & GitHub Live Publishing ---------------- */
+  var githubQueue = Promise.resolve();
+
+  function detectDefaultGithubRepo() {
+    var host = (window.location.hostname || '').toLowerCase();
+    if (!host.endsWith('.github.io')) return '';
+    var owner = host.split('.')[0];
+    var segments = (window.location.pathname || '').split('/').filter(Boolean);
+    var repo = segments.length > 0 && !segments[0].endsWith('.html') ? segments[0] : host;
+    return owner ? (owner + '/' + repo) : '';
+  }
+
+  function normalizeGithubRepo(raw) {
+    var s = String(raw || '').trim();
+    s = s.replace(/^https?:\/\/(www\.)?github\.com\//i, '');
+    s = s.replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+    var parts = s.split('/').filter(Boolean);
+    if (parts.length >= 2) return parts[0] + '/' + parts[1];
+    return s;
+  }
+
+  function loadGithubConfig() {
+    try {
+      var raw = localStorage.getItem(GITHUB_CFG_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.repo && parsed.token) {
+        return {
+          repo: normalizeGithubRepo(parsed.repo),
+          branch: String(parsed.branch || 'main').trim() || 'main',
+          token: String(parsed.token).trim()
+        };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  state.githubConfig = loadGithubConfig();
+
+  function isGithubConnected() {
+    return Boolean(state.githubConfig && state.githubConfig.repo && state.githubConfig.token);
+  }
+
+  function utf8ToBase64(str) {
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var res = String(reader.result || '');
+        var idx = res.indexOf(',');
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = function () { reject(new Error('Could not read image data.')); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function githubHeaders(token) {
+    return {
+      'Authorization': 'Bearer ' + token,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json'
+    };
+  }
+
+  async function githubApiGet(cfg, path) {
+    var url = 'https://api.github.com/repos/' + cfg.repo + '/contents/' + path + '?ref=' + encodeURIComponent(cfg.branch) + '&t=' + Date.now();
+    var res = await fetch(url, { headers: githubHeaders(cfg.token) });
+    if (res.status === 404) return { exists: false, sha: null };
+    if (!res.ok) {
+      var errBody = await res.json().catch(function () { return {}; });
+      throw new Error(errBody.message || ('GitHub GET failed (' + res.status + ')'));
+    }
+    var data = await res.json();
+    return { exists: true, sha: data.sha || null };
+  }
+
+  async function githubApiPutBase64(cfg, path, base64Content, commitMsg) {
+    var url = 'https://api.github.com/repos/' + cfg.repo + '/contents/' + path;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var info = await githubApiGet(cfg, path);
+      var payload = {
+        message: commitMsg,
+        content: base64Content,
+        branch: cfg.branch
+      };
+      if (info.exists && info.sha) payload.sha = info.sha;
+
+      var res = await fetch(url, {
+        method: 'PUT',
+        headers: githubHeaders(cfg.token),
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) return await res.json();
+      if ((res.status === 409 || res.status === 422) && attempt === 0) continue;
+      var errBody = await res.json().catch(function () { return {}; });
+      throw new Error(errBody.message || ('GitHub save failed (' + res.status + ')'));
+    }
+  }
+
+  function enqueueGithubSync(taskFn) {
+    var run = githubQueue.then(async function () {
+      state.githubSyncing = true;
+      updatePersistenceUi();
+      try {
+        return await taskFn();
+      } finally {
+        state.githubSyncing = false;
+        updatePersistenceUi();
+      }
+    });
+    githubQueue = run.catch(function () {});
+    return run;
+  }
+
   function syncUpdatesBrowser() {
+    state.reelsDirty = true;
     try {
       sessionStorage.setItem(REELS_CACHE_KEY, JSON.stringify(state.items));
       localStorage.setItem(REELS_SYNC_KEY, JSON.stringify({ baseHash: state.reelsBaseHash, items: state.items, ts: Date.now() }));
@@ -642,6 +777,7 @@
   }
 
   function syncGalleryBrowser() {
+    state.galleryDirty = true;
     try {
       sessionStorage.setItem(GALLERY_CACHE_KEY, JSON.stringify(state.galleryItems));
       localStorage.setItem(GALLERY_SYNC_KEY, JSON.stringify({ baseHash: state.galleryBaseHash, items: state.galleryItems, ts: Date.now() }));
@@ -652,15 +788,151 @@
   }
 
   function updatePersistenceUi() {
-    galleryStorageBadge.textContent = 'Live';
-    galleryStorageBadge.className = 'mini-tag mini-tag--ok';
-    topbarSyncPill.textContent = 'Live';
-    topbarSyncPill.className = 'sync-badge';
+    if (state.githubSyncing) {
+      galleryStorageBadge.textContent = 'Syncing...';
+      galleryStorageBadge.className = 'mini-tag mini-tag--warn';
+      topbarSyncPill.textContent = 'Syncing...';
+      topbarSyncPill.className = 'sync-badge sync-badge--warn';
+      return;
+    }
+    if (isGithubConnected()) {
+      galleryStorageBadge.textContent = 'GitHub Synced';
+      galleryStorageBadge.className = 'mini-tag mini-tag--ok';
+      topbarSyncPill.textContent = 'GitHub Synced';
+      topbarSyncPill.className = 'sync-badge';
+      if (githubConnectBtn) {
+        githubConnectBtn.textContent = 'GitHub Connected';
+        githubConnectBtn.classList.add('is-connected');
+      }
+    } else {
+      galleryStorageBadge.textContent = 'Browser Only';
+      galleryStorageBadge.className = 'mini-tag mini-tag--warn';
+      topbarSyncPill.textContent = 'Browser Only';
+      topbarSyncPill.className = 'sync-badge sync-badge--warn';
+      if (githubConnectBtn) {
+        githubConnectBtn.textContent = 'Connect GitHub';
+        githubConnectBtn.classList.remove('is-connected');
+      }
+    }
   }
 
-  async function writeReelsToDisk() { return false; }
-  async function writeGalleryToDisk() { return false; }
-  async function saveImageAssetToFolder() { return ''; }
+  async function writeReelsToDisk() {
+    if (!isGithubConnected()) return false;
+    var cfg = state.githubConfig;
+    var jsonStr = JSON.stringify(state.items, null, 2) + '\n';
+    try {
+      await enqueueGithubSync(function () {
+        return githubApiPutBase64(cfg, 'data/reels.json', utf8ToBase64(jsonStr), 'Admin: update data/reels.json');
+      });
+      state.reelsDirty = false;
+      return true;
+    } catch (err) {
+      showToast('GitHub sync failed: ' + (err.message || 'Check token'), true);
+      return false;
+    }
+  }
+
+  async function writeGalleryToDisk() {
+    if (!isGithubConnected()) return false;
+    var cfg = state.githubConfig;
+    var jsonStr = JSON.stringify(state.galleryItems, null, 2) + '\n';
+    try {
+      await enqueueGithubSync(function () {
+        return githubApiPutBase64(cfg, 'data/gallery.json', utf8ToBase64(jsonStr), 'Admin: update data/gallery.json');
+      });
+      state.galleryDirty = false;
+      return true;
+    } catch (err) {
+      showToast('GitHub sync failed: ' + (err.message || 'Check token'), true);
+      return false;
+    }
+  }
+
+  async function saveImageAssetToFolder(pathParts, filename, blob) {
+    if (!isGithubConnected() || !blob) return '';
+    var cfg = state.githubConfig;
+    var relPath = pathParts.concat([filename]).join('/');
+    try {
+      var b64 = await blobToBase64(blob);
+      await enqueueGithubSync(function () {
+        return githubApiPutBase64(cfg, relPath, b64, 'Admin: upload ' + relPath);
+      });
+      return relPath;
+    } catch (err) {
+      showToast('Image upload to GitHub failed: ' + (err.message || 'Check token'), true);
+      return '';
+    }
+  }
+
+  function openGithubModal() {
+    if (!githubSyncModal) return;
+    ghModalAlert.hidden = true;
+    var cfg = state.githubConfig;
+    ghRepoInput.value = (cfg && cfg.repo) || detectDefaultGithubRepo() || '';
+    ghBranchInput.value = (cfg && cfg.branch) || 'main';
+    ghTokenInput.value = (cfg && cfg.token) || '';
+    ghDisconnectBtn.hidden = !isGithubConnected();
+    githubSyncModal.hidden = false;
+  }
+
+  if (githubConnectBtn) githubConnectBtn.addEventListener('click', openGithubModal);
+  if (closeGhModalBtn) closeGhModalBtn.addEventListener('click', function () { githubSyncModal.hidden = true; });
+  if (cancelGhBtn) cancelGhBtn.addEventListener('click', function () { githubSyncModal.hidden = true; });
+
+  if (ghDisconnectBtn) {
+    ghDisconnectBtn.addEventListener('click', function () {
+      try { localStorage.removeItem(GITHUB_CFG_KEY); } catch (e) {}
+      state.githubConfig = null;
+      updatePersistenceUi();
+      githubSyncModal.hidden = true;
+      showToast('GitHub disconnected. Saving to browser only.');
+    });
+  }
+
+  if (githubSyncForm) {
+    githubSyncForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      ghModalAlert.hidden = true;
+      var repo = normalizeGithubRepo(ghRepoInput.value);
+      var branch = (ghBranchInput.value || '').trim() || 'main';
+      var token = (ghTokenInput.value || '').trim();
+
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+        ghModalAlert.textContent = 'Enter repository in owner/repo format (e.g. username/gp_interior).';
+        ghModalAlert.hidden = false;
+        return;
+      }
+      if (!token) {
+        ghModalAlert.textContent = 'Paste a GitHub Fine-grained Personal Access Token.';
+        ghModalAlert.hidden = false;
+        return;
+      }
+
+      saveGhBtn.disabled = true;
+      saveGhBtn.textContent = 'Verifying...';
+      try {
+        var checkRes = await fetch('https://api.github.com/repos/' + repo, { headers: githubHeaders(token) });
+        if (!checkRes.ok) {
+          var errData = await checkRes.json().catch(function () { return {}; });
+          throw new Error(checkRes.status === 401 ? 'Invalid or expired GitHub token.' : (errData.message || 'Repository not found or token lacks access.'));
+        }
+        var cfg = { repo: repo, branch: branch, token: token };
+        state.githubConfig = cfg;
+        try { localStorage.setItem(GITHUB_CFG_KEY, JSON.stringify(cfg)); } catch (err) {}
+        updatePersistenceUi();
+        githubSyncModal.hidden = true;
+        showToast('GitHub connected! Live for all devices.');
+        if (state.reelsDirty) await writeReelsToDisk();
+        if (state.galleryDirty) await writeGalleryToDisk();
+      } catch (err) {
+        ghModalAlert.textContent = err.message || 'Could not verify GitHub repository.';
+        ghModalAlert.hidden = false;
+      } finally {
+        saveGhBtn.disabled = false;
+        saveGhBtn.textContent = 'Connect & Sync';
+      }
+    });
+  }
 
   function syncCounts() {
     var reelsCount = state.items.filter(function (i) { return i.type === 'reel'; }).length;
