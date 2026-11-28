@@ -33,7 +33,7 @@ html, body {
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 code {
@@ -146,9 +146,12 @@ code {
   flex-direction: column;
   padding: 16px 12px;
   border-right: 1px solid var(--sidebar-border);
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  bottom: 0;
   height: 100vh;
+  overflow-y: auto;
   z-index: 850;
 }
 
@@ -246,7 +249,9 @@ code {
 
 /* ---------------- Main Area & Top Bar ---------------- */
 .main-area {
-  flex: 1 1 auto;
+  margin-left: var(--sidebar-w);
+  width: calc(100% - var(--sidebar-w));
+  min-height: 100vh;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -466,6 +471,7 @@ code {
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 960px) {
+  .main-area { margin-left: 0; width: 100%; }
   .admin-sidebar {
     position: fixed; left: 0; top: 0;
     transform: translateX(-100%);
