@@ -2,7 +2,6 @@
   'use strict';
 
   var ROOT_PREFIX = (document.body && document.body.getAttribute('data-admin-root')) || '';
-  var PUBLIC_ORIGIN = 'https://gpinterior.in';
   var SESSION_AUTH_KEY = 'gp_reels_admin_authenticated_v1';
   var REELS_SYNC_KEY = 'gp_ig_feed_sync_v2';
   var REELS_CACHE_KEY = 'gp_ig_json_cache_v2';
@@ -99,12 +98,6 @@
     if (!clean) return '';
     if (clean.startsWith('data:') || clean.startsWith('http://') || clean.startsWith('https://')) return clean;
     return ROOT_PREFIX + clean.replace(/^\/+/, '');
-  }
-
-  function resolvePublicOrigin() {
-    var host = (window.location && window.location.hostname) || '';
-    if (!host || host === 'localhost' || host === '127.0.0.1') return PUBLIC_ORIGIN;
-    return window.location.origin;
   }
 
   function todayIsoDate() {
@@ -349,13 +342,13 @@
   var sidebarBackdrop = document.getElementById('sidebar-backdrop');
   var mobileMenuBtn = document.getElementById('mobile-menu-btn');
   var sidebarCloseBtn = document.getElementById('sidebar-close-btn');
-  var navLinks = document.querySelectorAll('.nav-link[data-view]');
+  var navLinks = document.querySelectorAll('button.nav-link[data-view]');
   var navCountUpdates = document.getElementById('nav-count-updates');
   var navCountGallery = document.getElementById('nav-count-gallery');
-  var navSyncDot = document.getElementById('nav-sync-dot');
   var topbarTitle = document.getElementById('topbar-title');
   var topbarSyncPill = document.getElementById('topbar-sync-pill');
-  var topbarShareSiteBtn = document.getElementById('topbar-share-site-btn');
+  var topbarViewPageLink = document.getElementById('topbar-view-page-link');
+  var connectFolderBtn = document.getElementById('connect-folder-btn');
   var topbarQuickSaveBtn = document.getElementById('topbar-quick-save-btn');
   var logoutBtn = document.getElementById('logout-btn');
 
@@ -415,13 +408,6 @@
   var adminGalleryGrid = document.getElementById('admin-gallery-grid');
   var adminGalleryEmpty = document.getElementById('admin-gallery-empty');
 
-  var folderStatusText = document.getElementById('folder-status-text');
-  var connectFolderBtn = document.getElementById('connect-folder-btn');
-  var saveAllConnectedBtn = document.getElementById('save-all-connected-btn');
-  var adminCredEmailInput = document.getElementById('admin-cred-email-input');
-  var newPasscodeInput = document.getElementById('new-passcode-input');
-  var genHashBtn = document.getElementById('generate-hash-btn');
-
   var shareModal = document.getElementById('share-social-modal');
   var shareModalCaption = document.getElementById('share-modal-caption');
   var shareModalUrlInput = document.getElementById('share-modal-url-input');
@@ -464,10 +450,10 @@
     toastTimer = setTimeout(function () { toastEl.hidden = true; }, 3000);
   }
 
-  /* ---------------- Social Media Share Modal ---------------- */
-  function openShareModal(title, url) {
+  /* ---------------- Share Reel / Post Link Modal ---------------- */
+  function openShareModal(title, socialUrl) {
     var cleanTitle = sanitizePlainText(title, 'GP Interior Pondicherry');
-    var targetUrl = sanitizePlainText(url, resolvePublicOrigin() + '/update.html');
+    var targetUrl = sanitizePlainText(socialUrl, DEFAULT_IG_PROFILE);
     state.currentShareData = { title: cleanTitle, url: targetUrl };
 
     shareModalCaption.textContent = cleanTitle;
@@ -486,10 +472,7 @@
     shareModal.hidden = false;
   }
 
-  function closeShareModal() {
-    shareModal.hidden = true;
-  }
-
+  function closeShareModal() { shareModal.hidden = true; }
   closeShareModalBtn.addEventListener('click', closeShareModal);
   doneShareBtn.addEventListener('click', closeShareModal);
 
@@ -497,10 +480,10 @@
     var val = shareModalUrlInput.value;
     try {
       await navigator.clipboard.writeText(val);
-      showToast('Link copied for sharing!');
+      showToast('Post/Reel link copied!');
     } catch (e) {
       shareModalUrlInput.select();
-      showToast('Link selected — copy & paste on social media.');
+      showToast('Link selected — copy & paste to share.');
     }
   });
 
@@ -509,25 +492,6 @@
     try {
       await navigator.share({ title: state.currentShareData.title, text: state.currentShareData.title + ' - GP Interior Pondy', url: state.currentShareData.url });
     } catch (e) {}
-  });
-
-  topbarShareSiteBtn.addEventListener('click', function () {
-    if (state.currentView === 'gallery') {
-      openShareModal('GP Interior Design Gallery', resolvePublicOrigin() + '/gallery.html');
-    } else {
-      openShareModal('GP Interior Latest Reels & Posts', resolvePublicOrigin() + '/update.html');
-    }
-  });
-
-  document.querySelectorAll('[data-share-preset]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var kind = btn.getAttribute('data-share-preset');
-      if (kind === 'gallery') {
-        openShareModal('GP Interior Design Gallery', resolvePublicOrigin() + '/gallery.html');
-      } else {
-        openShareModal('GP Interior Latest Reels & Posts', resolvePublicOrigin() + '/update.html');
-      }
-    });
   });
 
   /* ---------------- Auth & Logout Popup ---------------- */
@@ -607,7 +571,7 @@
 
   logoutBtn.addEventListener('click', function () {
     closeMobileSidebar();
-    logoutModalCopy.textContent = 'Are you sure you want to log out of GP Admin?';
+    logoutModalCopy.textContent = 'Are you sure you want to log out?';
     logoutModal.hidden = false;
   });
 
@@ -630,7 +594,10 @@
   });
 
   /* ---------------- Sidebar Navigation ---------------- */
-  var VIEW_TITLES = { updates: 'Updates', gallery: 'Gallery', settings: 'Settings' };
+  var VIEW_CONFIG = {
+    updates: { title: 'Updates', pageText: 'Open Updates \u2197', pageHref: 'update.html' },
+    gallery: { title: 'Gallery', pageText: 'Open Gallery \u2197', pageHref: 'gallery.html' }
+  };
 
   function closeMobileSidebar() {
     sidebar.classList.remove('is-open');
@@ -638,7 +605,7 @@
   }
 
   function switchView(viewName) {
-    if (!VIEW_TITLES[viewName]) viewName = 'updates';
+    if (!VIEW_CONFIG[viewName]) viewName = 'updates';
     state.currentView = viewName;
     document.querySelectorAll('.view-section').forEach(function (v) { v.hidden = true; });
     var target = document.getElementById('view-' + viewName);
@@ -650,7 +617,9 @@
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
-    topbarTitle.textContent = VIEW_TITLES[viewName];
+    topbarTitle.textContent = VIEW_CONFIG[viewName].title;
+    topbarViewPageLink.textContent = VIEW_CONFIG[viewName].pageText;
+    topbarViewPageLink.setAttribute('href', VIEW_CONFIG[viewName].pageHref);
     closeMobileSidebar();
   }
 
@@ -686,11 +655,8 @@
 
   function updatePersistenceUi() {
     var anyDirty = state.reelsDirty || state.galleryDirty;
-    navSyncDot.hidden = !anyDirty;
-    saveAllConnectedBtn.hidden = !state.folderHandle;
-
     if (state.folderHandle) {
-      folderStatusText.textContent = 'Connected to "' + state.folderHandle.name + '". Auto-saving enabled.';
+      connectFolderBtn.textContent = 'Folder: ' + state.folderHandle.name;
       galleryStorageBadge.textContent = 'Auto-Save';
       galleryStorageBadge.className = 'mini-tag mini-tag--ok';
       topbarSyncPill.textContent = anyDirty ? 'Saving...' : 'Saved';
@@ -698,7 +664,7 @@
       topbarQuickSaveBtn.hidden = !anyDirty;
       topbarQuickSaveBtn.textContent = 'Save Now';
     } else {
-      folderStatusText.textContent = 'Optional auto-save on desktop Chrome / Edge.';
+      connectFolderBtn.textContent = 'Folder Sync';
       galleryStorageBadge.textContent = 'Live';
       galleryStorageBadge.className = 'mini-tag mini-tag--ok';
       topbarSyncPill.textContent = 'Live';
@@ -767,17 +733,14 @@
     }
   });
 
-  async function handleSaveAllClick() {
+  topbarQuickSaveBtn.addEventListener('click', async function () {
     if (!state.folderHandle) return;
     try {
       await writeReelsToDisk();
       await writeGalleryToDisk();
       showToast('Saved to connected folder.');
     } catch (err) { showToast(err.message || 'Save failed.', true); }
-  }
-
-  topbarQuickSaveBtn.addEventListener('click', handleSaveAllClick);
-  saveAllConnectedBtn.addEventListener('click', handleSaveAllClick);
+  });
 
   function syncCounts() {
     var reelsCount = state.items.filter(function (i) { return i.type === 'reel'; }).length;
@@ -1199,15 +1162,15 @@
 
       var link = document.createElement('a');
       link.className = 'row-url'; link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.textContent = item.image && !item.image.startsWith('data:') ? item.url : item.url;
+      link.textContent = item.url;
       bodyCol.appendChild(link);
 
       var btns = document.createElement('div'); btns.className = 'btn-row';
       var shareBtn = document.createElement('button'); shareBtn.type = 'button'; shareBtn.className = 'btn btn-outline btn-xs';
       shareBtn.textContent = 'Share';
       shareBtn.addEventListener('click', function () {
-        var targetShareUrl = item.image ? (resolvePublicOrigin() + '/update.html') : item.url;
-        openShareModal(item.title || 'GP Interior Update', targetShareUrl);
+        // Share this Reel / Post / Social link directly (never the live website page)
+        openShareModal(item.title || 'GP Interior ' + (item.type === 'reel' ? 'Reel' : 'Post'), item.url || DEFAULT_IG_PROFILE);
       });
 
       var pubBtn = document.createElement('button'); pubBtn.type = 'button'; pubBtn.className = 'btn btn-outline btn-xs';
@@ -1465,10 +1428,6 @@
       moveGrp.appendChild(pBtn); moveGrp.appendChild(nBtn);
 
       var actGrp = document.createElement('div'); actGrp.className = 'btn-row';
-      var shr = document.createElement('button'); shr.type = 'button'; shr.className = 'btn btn-outline btn-xs'; shr.textContent = 'Share';
-      shr.addEventListener('click', function () {
-        openShareModal((item.title || 'GP Interior Work') + ' (' + (item.category || 'Gallery') + ')', resolvePublicOrigin() + '/gallery.html');
-      });
       var vis = document.createElement('button'); vis.type = 'button'; vis.className = 'btn btn-outline btn-xs';
       vis.textContent = item.published ? 'Hide' : 'Show';
       vis.addEventListener('click', function () { item.published = !item.published; commitGalleryMutation(item.published ? 'Published' : 'Hidden'); });
@@ -1480,7 +1439,7 @@
         deleteCopy.textContent = 'Delete gallery photo #' + (globalIndex + 1) + '?';
         deleteModal.hidden = false;
       });
-      actGrp.appendChild(shr); actGrp.appendChild(vis); actGrp.appendChild(edt); actGrp.appendChild(del);
+      actGrp.appendChild(vis); actGrp.appendChild(edt); actGrp.appendChild(del);
 
       foot.appendChild(moveGrp); foot.appendChild(actGrp);
       card.appendChild(media); card.appendChild(info); card.appendChild(foot);
@@ -1517,37 +1476,7 @@
     }
   });
 
-  /* ---------------- Security & Init ---------------- */
-  genHashBtn.addEventListener('click', async function () {
-    var credEmail = (adminCredEmailInput.value || 'gpinterior@admin.com').trim();
-    var rawPass = newPasscodeInput.value;
-    if (!credEmail || !credEmail.includes('@')) { showToast('Enter valid email.', true); return; }
-    if (!rawPass || rawPass.length < 8) { showToast('Password min 8 chars.', true); return; }
-
-    var saltHex = bytesToHex(window.crypto.getRandomValues(new Uint8Array(16)).buffer);
-    var hashHex = await derivePbkdf2Hex(rawPass, saltHex, 100000);
-    var payload = { algorithm: 'PBKDF2-SHA256', email: credEmail, iterations: 100000, salt: saltHex, hash: hashHex };
-
-    if (state.folderHandle) {
-      try {
-        var dir = await ensureSubDir(state.folderHandle, ['admin']);
-        var fh = await dir.getFileHandle('admin-access.json', { create: true });
-        await writeJsonToHandle(fh, payload);
-        newPasscodeInput.value = '';
-        showToast('Password updated.');
-        return;
-      } catch (e) {}
-    }
-    var blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url; a.download = 'admin-access.json';
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-    newPasscodeInput.value = '';
-    showToast('New access file downloaded.');
-  });
-
+  /* ---------------- Init ---------------- */
   async function initReelsData() {
     var repoJson = null;
     try { var r = await fetch(REELS_JSON_SRC + '?v=' + Date.now(), { cache: 'no-store' }); if (r.ok) repoJson = await r.json(); } catch (e) {}
